@@ -1,0 +1,79 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../features/archive/archive_screen.dart';
+import '../features/bookmarks/bookmarks_screen.dart';
+import '../features/discover/discover_screen.dart';
+import '../features/library/library_screen.dart';
+import '../features/profile/profile_screen.dart';
+import '../features/search/search_screen.dart';
+import '../features/settings/settings_screen.dart';
+
+final routerProvider = Provider<GoRouter>((ref) {
+  StatefulShellBranch tab(String path, Widget screen) => StatefulShellBranch(
+        routes: [GoRoute(path: path, builder: (_, _) => screen)],
+      );
+
+  return GoRouter(
+    initialLocation: '/discover',
+    routes: [
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => AppShell(shell: shell),
+        branches: [
+          tab('/discover', const DiscoverScreen()),
+          tab('/library', const LibraryScreen()),
+          tab('/bookmarks', const BookmarksScreen()),
+          tab('/archive', const ArchiveScreen()),
+        ],
+      ),
+      GoRoute(path: '/search', builder: (_, _) => const SearchScreen()),
+      GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
+      GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
+    ],
+  );
+});
+
+/// The four-tab frame. Each tab keeps its own navigation stack and state.
+class AppShell extends StatelessWidget {
+  const AppShell({super.key, required this.shell});
+
+  final StatefulNavigationShell shell;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: SafeArea(bottom: false, child: shell),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: shell.currentIndex,
+        onDestinationSelected: (index) => shell.goBranch(
+          index,
+          // Tapping the current tab returns to its first screen.
+          initialLocation: index == shell.currentIndex,
+        ),
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.explore_outlined),
+            selectedIcon: Icon(Icons.explore),
+            label: 'Discover',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.collections_bookmark_outlined),
+            selectedIcon: Icon(Icons.collections_bookmark),
+            label: 'Library',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.bookmark_border),
+            selectedIcon: Icon(Icons.bookmark),
+            label: 'Bookmarks',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(Icons.inventory_2),
+            label: 'Archive',
+          ),
+        ],
+      ),
+    );
+  }
+}

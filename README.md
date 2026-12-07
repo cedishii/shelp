@@ -10,11 +10,26 @@ Personal project, not for distribution.
 
 ## Status
 
-Architecture approved; milestone 0 (foundation) in progress.
+Milestone 0 (foundation) is built: the four-tab shell with dark and light themes, a text size setting, the searchable source picker, the database, and the source interface. No source is installed yet, so the tabs show their empty states. Next is milestone 1: the Asura source and Discover.
 
 ## Stack
 
 Flutter (Android), Riverpod, Drift (SQLite), go_router.
+
+## Run and test
+
+```
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --debug      # build/app/outputs/flutter-apk/app-debug.apk
+```
+
+After changing `lib/data/db/tables.dart`, regenerate the database code:
+
+```
+dart run build_runner build --delete-conflicting-outputs
+```
 
 ## Documentation
 

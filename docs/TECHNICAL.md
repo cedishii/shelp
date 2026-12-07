@@ -50,3 +50,5 @@ All automated tests run headless (no app window, no synthetic input).
 | On device | A short manual checklist per milestone, run by the user on the phone |
 
 `flutter analyze` and `flutter test` must pass before any commit.
+
+Database tests use an in-memory SQLite through `NativeDatabase.memory()`. Widget tests override `sharedPrefsProvider` and, where needed, `sourceRegistryProvider` with fakes; see `test/app/shell_test.dart`.

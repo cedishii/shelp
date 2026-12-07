@@ -14,3 +14,16 @@ desktop.ini
 !.env.example
 *.pem
 *.key
+
+# Flutter / Dart
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+*.iml
+/android/.gradle/
+/android/local.properties
+/android/key.properties
+*.jks
+*.keystore

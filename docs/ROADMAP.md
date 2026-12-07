@@ -4,7 +4,7 @@ Status: **approved 2026-12-07.** Each milestone ends with something usable on th
 
 | # | Milestone | Delivers |
 |---|---|---|
-| 0 | Foundation | Flutter scaffold, design tokens for dark and light themes, text size setting, core components, four-tab shell with empty states, Drift schema v1, `Source` interface and registry, test setup. Approved visual mock |
+| 0 | Foundation (**done 2026-12-07**) | Flutter scaffold, design tokens for dark and light themes, text size setting, core components, four-tab shell with empty states, Drift schema v1, `Source` interface and registry, test setup. Approved visual mock |
 | 1 | Asura + Discover | Asura source (browse, search, details, chapters, pages), verification flow, Discover with sections and source filter, title page |
 | 2 | Reader + progress | Vertical and paged reader, preloading and caching, continuous progress saving, automatic Reading status, Continue Reading, resume at exact position |
 | 3 | Library | Library segments, Bookmarks, Archive, status changes, read/unread marking |
