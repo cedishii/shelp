@@ -1,0 +1,86 @@
+# UI / UX
+
+Status: **approved 2026-12-07.**
+
+## Direction
+
+Shelp should feel like its own product: cover-forward, dark-first, calm surfaces with one confident accent. Not a list-and-toolbar utility.
+
+- **Covers are the interface.** Large, properly cropped covers with consistent corner radius; text sits beside or under them, never crammed on top without a scrim.
+- **Dark is the primary theme.** Slate-charcoal surfaces in three elevation steps rather than pure black, one accent colour for selection and progress, and a light theme derived from the same tokens later.
+- **Ambient colour from the cover** on the title page and reader chrome, so each series feels distinct.
+- **One design system.** Spacing scale, radii, type scale, and a fixed set of components (cover card, section header, chip, sheet, progress bar, empty/error panel) used on every screen.
+- **Motion with purpose.** Cover-to-title shared transition, sheets that follow the finger, skeleton placeholders instead of spinners. Nothing decorative that slows navigation.
+- **Touch targets** at least 48dp; primary actions reachable with one thumb.
+
+## Structure
+
+Bottom navigation, four tabs:
+
+| Tab | Contents |
+|---|---|
+| **Discover** | Continue Reading row, then sections (Trending, Popular, Latest Updates, Recently Added). One **Sources** button at the top shows the current selection and opens the source picker. Search across the selected sources |
+| **Library** | Titles being read. Segments: Reading · On hold · Dropped. Each card: cover, title, last read chapter, latest available chapter, progress bar, last update, source badge |
+| **Bookmarks** | Titles saved for later. Manual only |
+| **Archive** | Completed titles with last chapter, completion date and source. Actions: reopen, move back to Reading, remove |
+
+The top bar carries three buttons: a general search (across the selected sources), Profile (reading stats, backup and restore) and Settings. The source manager opens from the source picker and from Settings; it holds the priority order, primary stars, enable switches and "Add a site by URL".
+
+A four-screen mock (Discover, Library, Title page, Reader) exists as a design canvas: https://claude.ai/artifact/KXaKBcRfV3w7Ns6Ba9K3zc. It proposes graphite surfaces with a periwinkle accent, Space Grotesk for headings and Inter for text. Not yet approved.
+
+### Source picker
+
+Built for a hundred or more sources, so it is a searchable sheet, not a row of chips:
+
+- Search field at the top, focused on open.
+- Quick choices: All sources, Primary only.
+- Primary sources pinned first, then the rest in priority order; each row is a checkbox so several can be selected.
+- The button on Discover reads "All sources", the source's name, or "3 sources".
+- "Manage sources" at the bottom opens the source manager.
+
+The same picker is reused in the chapter sheet and in search.
+
+Pushed screens: Title page, Reader, Source catalog (browse one source), Source manager, Search results, Settings.
+
+## Title page
+
+- Cover, name, status, description, genres.
+- Primary button: **Start** / **Resume Ch. N** (resumes at the exact position).
+- Secondary: Bookmark toggle, status menu (Reading, On hold, Dropped, Completed).
+- **Mark as completed** is a visible button, not only a menu item: on the title page once the latest chapter is read, and on the end-of-chapter card of the last available chapter. It moves the title to Archive and can be undone from there.
+- "Available on" row listing linked sources, with link/unlink.
+- Chapter list preview that opens the chapter sheet.
+
+## Chapter sheet
+
+Based on the reference screenshot's functions, restyled:
+
+- Search by chapter number or name.
+- Source filter: All sources, or one source (and scan group where a source has several).
+- Sort by chapter, volume or date, ascending or descending.
+- Each row: chapter number and name, source, age, read state, locked marker.
+- With All sources selected, the same chapter number from different sources is grouped under one row that expands.
+- Toggle: **Stay on this source for previous/next**.
+- Long lists scroll with a fast scrubber rather than numbered pages.
+
+## Reader
+
+- Full screen; one tap shows the chrome.
+- Top: title, chapter, source chip (tap to switch source).
+- Bottom: progress scrubber, previous/next chapter, chapter sheet, reader settings.
+- Settings sheet: reading mode, direction, page gap, fit, brightness, keep screen on.
+- End of chapter: clear next-chapter card; if the next chapter is missing on this source, it offers other sources that have it.
+
+## Appearance and comfort settings
+
+- Theme: Dark, Light, or follow the system. Dark is the default. Both themes are built from the same tokens from milestone 0, so no screen is dark-only.
+- Text size: a slider in Settings (roughly 85% to 130%) applied on top of the system font size. Layouts must not clip or overlap at the largest setting.
+- Reader has its own settings (mode, direction, gaps, fit, brightness, keep screen on).
+
+## States
+
+Every screen defines four states before it is considered done: loading (skeletons), empty (what this page is for and one action), error (specific cause and one action, e.g. "Verify to continue"), and loaded.
+
+## Open
+
+- Final palette, accent colour and typeface: to be chosen from a mock of four screens (Discover, Library, Title, Reader).
