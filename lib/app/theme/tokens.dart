@@ -96,8 +96,13 @@ class ShelpColors extends ThemeExtension<ShelpColors> {
 /// Text styles. Both fonts are variable fonts, so the weight is set on the
 /// `wght` axis as well as through [FontWeight].
 abstract final class ShelpType {
-  static TextStyle _style(String family, double size, FontWeight weight,
-      {double height = 1.35, double spacing = 0}) {
+  static TextStyle _style(
+    String family,
+    double size,
+    FontWeight weight, {
+    double height = 1.35,
+    double spacing = 0,
+  }) {
     return TextStyle(
       fontFamily: family,
       fontSize: size,
@@ -109,8 +114,12 @@ abstract final class ShelpType {
   }
 
   static TextStyle display(double size) => _style(
-      'SpaceGrotesk', size, FontWeight.w700,
-      height: 1.1, spacing: -0.02 * size);
+    'SpaceGrotesk',
+    size,
+    FontWeight.w700,
+    height: 1.1,
+    spacing: -0.02 * size,
+  );
 
   static TextStyle body(double size, [FontWeight weight = FontWeight.w400]) =>
       _style('Inter', size, weight);

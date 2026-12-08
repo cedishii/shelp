@@ -27,3 +27,6 @@ build/
 /android/key.properties
 *.jks
 *.keystore
+
+# Saved pages used to build source parsers; never committed
+samples/

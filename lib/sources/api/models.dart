@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:meta/meta.dart';
 
 /// The sections a source can offer in Discover.
 enum CatalogSection { popular, trending, latest, recentlyAdded }
@@ -55,7 +55,13 @@ class SeriesSummary {
     required this.name,
     required this.url,
     this.coverUrl,
-    this.latestChapterText,
+    this.alternativeNames = const [],
+    this.author,
+    this.type,
+    this.status,
+    this.chapterCount,
+    this.latestChapterNumber,
+    this.latestChapterAt,
   });
 
   /// The source's own id for the series (slug or id).
@@ -63,7 +69,46 @@ class SeriesSummary {
   final String name;
   final String url;
   final String? coverUrl;
-  final String? latestChapterText;
+
+  /// Filled when the listing already carries them; they feed title matching.
+  final List<String> alternativeNames;
+  final String? author;
+  final String? type;
+  final String? status;
+  final int? chapterCount;
+  final double? latestChapterNumber;
+  final DateTime? latestChapterAt;
+
+  Map<String, Object?> toJson() => {
+    'key': key,
+    'name': name,
+    'url': url,
+    'coverUrl': coverUrl,
+    'alternativeNames': alternativeNames,
+    'author': author,
+    'type': type,
+    'status': status,
+    'chapterCount': chapterCount,
+    'latestChapterNumber': latestChapterNumber,
+    'latestChapterAt': latestChapterAt?.toIso8601String(),
+  };
+
+  factory SeriesSummary.fromJson(Map<String, Object?> json) => SeriesSummary(
+    key: json['key']! as String,
+    name: json['name']! as String,
+    url: json['url']! as String,
+    coverUrl: json['coverUrl'] as String?,
+    alternativeNames: ((json['alternativeNames'] as List?) ?? const [])
+        .cast<String>(),
+    author: json['author'] as String?,
+    type: json['type'] as String?,
+    status: json['status'] as String?,
+    chapterCount: json['chapterCount'] as int?,
+    latestChapterNumber: (json['latestChapterNumber'] as num?)?.toDouble(),
+    latestChapterAt: json['latestChapterAt'] == null
+        ? null
+        : DateTime.tryParse(json['latestChapterAt']! as String),
+  );
 }
 
 /// Everything a source knows about one series.
@@ -81,6 +126,8 @@ class SeriesDetails {
     this.type,
     this.status,
     this.genres = const [],
+    this.chapterCount,
+    this.previewChapters = const [],
   });
 
   final String key;
@@ -98,6 +145,11 @@ class SeriesDetails {
   final String? type;
   final String? status;
   final List<String> genres;
+  final int? chapterCount;
+
+  /// The newest few chapters, when the listing already carries them. The full
+  /// list comes from [Source.chapters].
+  final List<ChapterInfo> previewChapters;
 }
 
 @immutable
@@ -131,9 +183,19 @@ class ChapterInfo {
 
 @immutable
 class PageImage {
-  const PageImage({required this.url, this.headers = const {}});
+  const PageImage({
+    required this.url,
+    this.width,
+    this.height,
+    this.headers = const {},
+  });
 
   final String url;
+
+  /// Pixel size, when the source states it. Lets the reader reserve the right
+  /// space before the image arrives.
+  final int? width;
+  final int? height;
 
   /// Headers the image host requires, if any.
   final Map<String, String> headers;

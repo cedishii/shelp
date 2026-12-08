@@ -36,8 +36,10 @@ class SettingsScreen extends ConsumerWidget {
           Row(
             children: [
               Expanded(child: Text('Text size', style: text.titleMedium)),
-              Text('$percent%',
-                  style: text.labelLarge?.copyWith(color: c.muted)),
+              Text(
+                '$percent%',
+                style: text.labelLarge?.copyWith(color: c.muted),
+              ),
             ],
           ),
           Slider(

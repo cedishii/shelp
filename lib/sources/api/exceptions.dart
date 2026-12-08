@@ -6,14 +6,15 @@ sealed class SourceException implements Exception {
   final String? detail;
 
   @override
-  String toString() => '$runtimeType($sourceId${detail == null ? '' : ': $detail'})';
+  String toString() =>
+      '$runtimeType($sourceId${detail == null ? '' : ': $detail'})';
 }
 
 /// The site wants a browser verification. The user completes it in the in-app
 /// browser; the app never solves it.
 final class ChallengeRequired extends SourceException {
   const ChallengeRequired(String sourceId, {required this.url, String? detail})
-      : super(sourceId, detail);
+    : super(sourceId, detail);
 
   /// The page to open for the user.
   final String url;

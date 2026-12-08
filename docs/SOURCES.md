@@ -80,19 +80,48 @@ Observed on 2026-12-07 with plain HTTP requests:
 |---|---|
 | Home (`/`) | 200. Server-rendered (Astro). Contains latest updates, carousel and series links |
 | Browse (`/browse?page=N`) | 200. Has type and order filters |
-| Series (`/comics/<slug>`) | **403**, verification required |
-| Chapter (`/comics/<slug>/chapter/<n>`) | **403**, verification required |
+| Series (`/comics/<slug>`) | **403** to plain HTTP; not needed |
+| Chapter (`/comics/<slug>/chapter/<n>`) | **403** to plain HTTP; read through the browser session |
 
 Other facts: the old `asuracomic.net` domain redirects to `asurascans.com`; covers are on `cdn.asurascans.com`; `robots.txt` allows pages and disallows `/api/` and account areas; the site has a paid tier, so some chapters are expected to be locked.
 
-Consequences for the design:
+**How the listing pages carry their data.** The site is built with Astro. Each interactive component is an `<astro-island>` element whose `props` attribute holds that component's data as JSON, with every value written as a `[type, value]` pair (0 = value or object, 1 = list). The source reads this data instead of scraping the visible HTML; `lib/sources/asura/astro_props.dart` decodes it.
 
-- Discover and search can run in HTTP mode.
-- Title details, chapter lists and page lists need browser mode after the user verifies once per session.
-- Background update checks for Asura can use the home/browse "latest" data only. Full chapter lists refresh when the app is open.
-- Not yet known, to verify in milestone 1: how long a verification lasts, whether chapter images on the CDN load without the session, and the exact shape of the search page.
+| What | Where | Notes |
+|---|---|---|
+| Latest | `/browse?sort=update&page=N`, component `BrowseFilters`, key `initialSeries` | 20 per page; `initialCurrentPage` and `initialTotalPages` give paging |
+| Popular | `/browse?sort=popular&page=N` | the parameter is `sort`; `order` only changes direction |
+| Search | `/browse?search=<words>&page=N` | `q` works too; matches words of the name |
+| Trending | `/`, component `TrendingSection` | two blocks: comics and novels. Novels are skipped. Thinner records than browse |
+| Also on the home page | `LatestUpdates` (chapter feed), `PopularSidebar` | not used yet |
 
-Base URL and selectors live in one file so a domain or layout change is a small fix.
+A browse record carries: `slug`, `title`, `alt_titles`, `description` (HTML), `cover`, `status`, `type`, `author`, `artist`, `chapter_count`, `last_chapter_at`, `public_url`, `genres`, and `latest_chapters` (three newest, each with `number`, `is_premium`, `early_access_until`, `published_at`).
+
+Decisions that follow from this:
+
+- **The series key is `slug`**, not the path. `public_url` ends in a suffix that was identical for every series on the day it was observed, so it is treated as changeable and only used to build the link.
+- **Details work in HTTP mode.** A browse record already has everything the title page needs, so `details()` answers from records seen in listings, and otherwise searches the browse page with the slug's words. No verification is needed to open a title page.
+- **Alternative names, author, artist and type come with every listing**, which is what cross-source title matching needs.
+- **Locked chapters:** a chapter is locked when `is_premium` is true or `early_access_until` is in the future. Locked chapters are shown with a lock and never opened.
+- **Chapter pages carry everything about chapters** (studied 2026-12-08 from two chapter pages the user saved from a desktop browser; saved pages live in `samples/`, which is not committed). The page has one `ChapterReader` component whose props hold:
+  - `pages`: the images in order, each with `url`, `width` and `height`. All on `cdn.asurascans.com`.
+  - `chapterList`: every chapter of the series, newest first, each with `number`, `slug`, `is_premium`. Its dates are placeholders (year 1) and are ignored.
+  - `isLocked`, `isPremium`, `unlockTime` for the chapter itself, plus `prevChapter` and `nextChapter`.
+- **So the series page is never needed.** `chapters()` opens one chapter page and reads `chapterList`: the newest free chapter named in the listing, else chapter 1, else chapter 0. The list is kept in memory, and reading any chapter refreshes it for free.
+- **Chapter key** is the chapter number as the site writes it in the address (`116`, `39.5`). Decimal addresses are assumed, not yet seen.
+- **Locked chapters.** A chapter is locked when the list marks it premium, or the listing shows it still in early access. `pages()` refuses a chapter known to be locked without making a request, and also refuses when the page itself reports `isLocked`. Dates for the newest chapters come from the listing.
+- **Images** are requested with the site as referer, as a browser would. Sizes are passed to the reader so it can lay pages out before they load. Pages are very tall strips: 15,000 to 16,400 px in the samples, which is more than a phone can draw as one image, so the reader has to draw them in slices (milestone 2).
+- Background update checks can use the latest listing only.
+- Check a saved chapter page against the parser with `dart run tool/asura_samples.dart <slug> <file>`.
+
+### Browser session (built 2026-12-08)
+
+- `SourceBrowser.getPage` loads a page in an off-screen web view and returns its HTML. One page at a time, 900 ms apart, 30 s timeout.
+- If the loaded page is a verification page (recognised by its title or its challenge scripts), the browser waits up to 8 s, because some checks finish by themselves in any normal browser. If it is still there, it throws `ChallengeRequired` with the page address.
+- The title page then shows "Open verification". That opens the same address in a visible web view; the user completes the check; the screen closes when the real page appears (or on Done) and the chapter list is asked for again. Both web views share cookies.
+- Nothing solves, skips or imitates a check. Without a browser (the command-line check) chapter requests throw `ChallengeRequired` without a request.
+
+Not yet confirmed on a phone: that the off-screen web view loads chapter pages, whether Asura shows a check to it at all, how long a passed check lasts, and that the page HTML still carries the component props after the page's scripts have run.
 
 ## Matching titles across sources
 

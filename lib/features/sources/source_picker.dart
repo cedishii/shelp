@@ -5,8 +5,9 @@ import '../../app/theme/tokens.dart';
 import '../../sources/api/registry.dart';
 
 /// Which sources Discover shows. An empty set means all sources.
-final sourceFilterProvider =
-    NotifierProvider<SourceFilter, Set<String>>(SourceFilter.new);
+final sourceFilterProvider = NotifierProvider<SourceFilter, Set<String>>(
+  SourceFilter.new,
+);
 
 class SourceFilter extends Notifier<Set<String>> {
   @override

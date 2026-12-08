@@ -15,8 +15,7 @@ class ArchiveScreen extends StatelessWidget {
           child: EmptyPanel(
             icon: Icons.inventory_2_outlined,
             title: 'Nothing finished yet',
-            message:
-                'Mark a title as completed and it moves here, with its history kept.',
+            message: 'Mark a title as completed and it moves here, with its history kept.',
           ),
         ),
       ],

@@ -10,21 +10,27 @@ void main() {
   setUp(() => db = AppDatabase(NativeDatabase.memory()));
   tearDown(() => db.close());
 
-  Future<int> addTitle(String name) => db.into(db.titles).insert(
-      TitlesCompanion.insert(name: name, normalizedName: name.toLowerCase()));
+  Future<int> addTitle(String name) => db
+      .into(db.titles)
+      .insert(
+        TitlesCompanion.insert(name: name, normalizedName: name.toLowerCase()),
+      );
 
   Future<void> addSource(String id) => db
       .into(db.sources)
       .insert(SourcesCompanion.insert(id: id, name: id.toUpperCase()));
 
-  Future<int> addEntry(int titleId, String sourceId, String key) =>
-      db.into(db.sourceEntries).insert(SourceEntriesCompanion.insert(
-            titleId: titleId,
-            sourceId: sourceId,
-            sourceKey: key,
-            url: 'https://example.test/$key',
-            name: key,
-          ));
+  Future<int> addEntry(int titleId, String sourceId, String key) => db
+      .into(db.sourceEntries)
+      .insert(
+        SourceEntriesCompanion.insert(
+          titleId: titleId,
+          sourceId: sourceId,
+          sourceKey: key,
+          url: 'https://example.test/$key',
+          name: key,
+        ),
+      );
 
   test('one title can be linked to entries on several sources', () async {
     await addSource('one');
@@ -33,9 +39,9 @@ void main() {
     await addEntry(title, 'one', 'sample');
     await addEntry(title, 'two', 'sample-alt');
 
-    final entries = await (db.select(db.sourceEntries)
-          ..where((e) => e.titleId.equals(title)))
-        .get();
+    final entries = await (db.select(
+      db.sourceEntries,
+    )..where((e) => e.titleId.equals(title))).get();
     expect(entries.map((e) => e.sourceId), unorderedEquals(['one', 'two']));
   });
 
@@ -51,26 +57,35 @@ void main() {
     expect(() => addEntry(title, 'missing-source', 'x'), throwsA(anything));
   });
 
-  test('status and bookmark are independent, and survive each other',
-      () async {
+  test('status and bookmark are independent, and survive each other', () async {
     final title = await addTitle('Sample');
-    await db.into(db.libraryEntries).insert(LibraryEntriesCompanion.insert(
-          titleId: Value(title),
-          bookmarked: const Value(true),
-        ));
+    await db
+        .into(db.libraryEntries)
+        .insert(
+          LibraryEntriesCompanion.insert(
+            titleId: Value(title),
+            bookmarked: const Value(true),
+          ),
+        );
 
     var row = await db.select(db.libraryEntries).getSingle();
     expect(row.status, isNull);
     expect(row.bookmarked, isTrue);
 
-    await db.update(db.libraryEntries).write(const LibraryEntriesCompanion(
-        status: Value(ReadingStatus.reading)));
+    await db
+        .update(db.libraryEntries)
+        .write(
+          const LibraryEntriesCompanion(status: Value(ReadingStatus.reading)),
+        );
     row = await db.select(db.libraryEntries).getSingle();
     expect(row.status, ReadingStatus.reading);
     expect(row.bookmarked, isTrue);
 
-    await db.update(db.libraryEntries).write(const LibraryEntriesCompanion(
-        status: Value(ReadingStatus.completed)));
+    await db
+        .update(db.libraryEntries)
+        .write(
+          const LibraryEntriesCompanion(status: Value(ReadingStatus.completed)),
+        );
     row = await db.select(db.libraryEntries).getSingle();
     expect(row.status, ReadingStatus.completed);
     expect(row.bookmarked, isTrue);
@@ -80,22 +95,29 @@ void main() {
     await addSource('one');
     final title = await addTitle('Sample');
     final entry = await addEntry(title, 'one', 'sample');
-    final chapter = await db.into(db.chapters).insert(ChaptersCompanion.insert(
-          sourceEntryId: entry,
-          sourceKey: 'c1',
-          numberText: 'Chapter 1',
-          number: const Value(1),
-        ));
+    final chapter = await db
+        .into(db.chapters)
+        .insert(
+          ChaptersCompanion.insert(
+            sourceEntryId: entry,
+            sourceKey: 'c1',
+            numberText: 'Chapter 1',
+            number: const Value(1),
+          ),
+        );
 
-    Future<void> save(int page, double fraction) =>
-        db.into(db.progress).insertOnConflictUpdate(ProgressCompanion.insert(
-              titleId: Value(title),
-              sourceEntryId: entry,
-              chapterId: chapter,
-              chapterNumber: const Value(1),
-              pageIndex: Value(page),
-              chapterFraction: Value(fraction),
-            ));
+    Future<void> save(int page, double fraction) => db
+        .into(db.progress)
+        .insertOnConflictUpdate(
+          ProgressCompanion.insert(
+            titleId: Value(title),
+            sourceEntryId: entry,
+            chapterId: chapter,
+            chapterNumber: const Value(1),
+            pageIndex: Value(page),
+            chapterFraction: Value(fraction),
+          ),
+        );
 
     await save(3, 0.2);
     await save(9, 0.6);
@@ -110,8 +132,15 @@ void main() {
     await addSource('one');
     final title = await addTitle('Sample');
     final entry = await addEntry(title, 'one', 'sample');
-    await db.into(db.chapters).insert(ChaptersCompanion.insert(
-        sourceEntryId: entry, sourceKey: 'c1', numberText: 'Chapter 1'));
+    await db
+        .into(db.chapters)
+        .insert(
+          ChaptersCompanion.insert(
+            sourceEntryId: entry,
+            sourceKey: 'c1',
+            numberText: 'Chapter 1',
+          ),
+        );
 
     await (db.delete(db.sourceEntries)..where((e) => e.id.equals(entry))).go();
     expect(await db.select(db.chapters).get(), isEmpty);

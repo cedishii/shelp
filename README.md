@@ -10,7 +10,7 @@ Personal project, not for distribution.
 
 ## Status
 
-Milestone 0 (foundation) is built: the four-tab shell with dark and light themes, a text size setting, the searchable source picker, the database, and the source interface. No source is installed yet, so the tabs show their empty states. Next is milestone 1: the Asura source and Discover.
+Version 0.2.0. Discover lists trending, popular and latest titles from Asura Scans, search works, title pages show details and the newest chapters, and bookmarks are saved. The title page loads the full chapter list through the in-app browser, with a verification screen for when the site asks for a check. Reading is not built yet; the reader is the next step.
 
 ## Stack
 
@@ -22,7 +22,8 @@ Flutter (Android), Riverpod, Drift (SQLite), go_router.
 flutter pub get
 flutter analyze
 flutter test
-flutter build apk --debug      # build/app/outputs/flutter-apk/app-debug.apk
+flutter build apk --release --target-platform android-arm64
+dart run tool/asura_check.dart  # live check of the Asura source
 ```
 
 After changing `lib/data/db/tables.dart`, regenerate the database code:

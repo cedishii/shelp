@@ -4,7 +4,9 @@ import 'tokens.dart';
 
 /// Builds the Material theme for one brightness from the shelp tokens.
 ThemeData buildTheme(Brightness brightness) {
-  final c = brightness == Brightness.dark ? ShelpColors.dark : ShelpColors.light;
+  final c = brightness == Brightness.dark
+      ? ShelpColors.dark
+      : ShelpColors.light;
   final text = ShelpType.textTheme(c.ink);
 
   final scheme = ColorScheme(
@@ -49,8 +51,10 @@ ThemeData buildTheme(Brightness brightness) {
       elevation: 0,
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         final on = states.contains(WidgetState.selected);
-        return ShelpType.body(13, on ? FontWeight.w600 : FontWeight.w500)
-            .copyWith(color: on ? c.ink : c.muted);
+        return ShelpType.body(
+          13,
+          on ? FontWeight.w600 : FontWeight.w500,
+        ).copyWith(color: on ? c.ink : c.muted);
       }),
       iconTheme: WidgetStateProperty.resolveWith((states) {
         final on = states.contains(WidgetState.selected);
@@ -69,8 +73,10 @@ ThemeData buildTheme(Brightness brightness) {
       filled: true,
       fillColor: c.raised,
       hintStyle: text.bodyLarge?.copyWith(color: c.muted),
-      contentPadding:
-          const EdgeInsets.symmetric(horizontal: Gap.l, vertical: Gap.m),
+      contentPadding: const EdgeInsets.symmetric(
+        horizontal: Gap.l,
+        vertical: Gap.m,
+      ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Radii.pill),
         borderSide: BorderSide.none,
@@ -85,13 +91,18 @@ ThemeData buildTheme(Brightness brightness) {
     ),
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
-        minimumSize:
-            const WidgetStatePropertyAll(Size(kTouchTarget, kTouchTarget)),
+        minimumSize: const WidgetStatePropertyAll(
+          Size(kTouchTarget, kTouchTarget),
+        ),
         textStyle: WidgetStatePropertyAll(text.labelLarge),
-        backgroundColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? c.accent : c.surface),
-        foregroundColor: WidgetStateProperty.resolveWith((states) =>
-            states.contains(WidgetState.selected) ? c.onAccent : c.ink),
+        backgroundColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? c.accent : c.surface,
+        ),
+        foregroundColor: WidgetStateProperty.resolveWith(
+          (states) =>
+              states.contains(WidgetState.selected) ? c.onAccent : c.ink,
+        ),
         side: WidgetStatePropertyAll(BorderSide(color: c.line)),
       ),
     ),

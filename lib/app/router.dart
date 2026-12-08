@@ -9,11 +9,14 @@ import '../features/library/library_screen.dart';
 import '../features/profile/profile_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/title/title_screen.dart';
+import '../features/verify/verify_screen.dart';
+import '../sources/api/models.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
   StatefulShellBranch tab(String path, Widget screen) => StatefulShellBranch(
-        routes: [GoRoute(path: path, builder: (_, _) => screen)],
-      );
+    routes: [GoRoute(path: path, builder: (_, _) => screen)],
+  );
 
   return GoRouter(
     initialLocation: '/discover',
@@ -26,6 +29,23 @@ final routerProvider = Provider<GoRouter>((ref) {
           tab('/bookmarks', const BookmarksScreen()),
           tab('/archive', const ArchiveScreen()),
         ],
+      ),
+      GoRoute(
+        path: '/title/:sourceId/:key',
+        builder: (_, state) => TitleScreen(
+          sourceId: state.pathParameters['sourceId']!,
+          seriesKey: state.pathParameters['key']!,
+          summary: state.extra is SeriesSummary
+              ? state.extra! as SeriesSummary
+              : null,
+        ),
+      ),
+      GoRoute(
+        path: '/verify',
+        builder: (_, state) {
+          final args = state.extra! as ({String url, String sourceName});
+          return VerifyScreen(url: args.url, sourceName: args.sourceName);
+        },
       ),
       GoRoute(path: '/search', builder: (_, _) => const SearchScreen()),
       GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),

@@ -48,8 +48,8 @@ class TitleAliases extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => [
-        {titleId, normalizedAlias},
-      ];
+    {titleId, normalizedAlias},
+  ];
 }
 
 @DataClassName('SourceEntryRow')
@@ -74,8 +74,8 @@ class SourceEntries extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => [
-        {sourceId, sourceKey},
-      ];
+    {sourceId, sourceKey},
+  ];
 }
 
 @DataClassName('ChapterRow')
@@ -95,8 +95,8 @@ class Chapters extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => [
-        {sourceEntryId, sourceKey},
-      ];
+    {sourceEntryId, sourceKey},
+  ];
 }
 
 @DataClassName('LibraryEntryRow')
@@ -143,7 +143,8 @@ class ChapterReads extends Table {
   IntColumn get sourceEntryId => integer().nullable()();
   BoolColumn get completed => boolean().withDefault(const Constant(false))();
   RealColumn get lastFraction => real().withDefault(const Constant(0))();
-  DateTimeColumn get firstReadAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get firstReadAt =>
+      dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get lastReadAt => dateTime().withDefault(currentDateAndTime)();
 
   @override

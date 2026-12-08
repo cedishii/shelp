@@ -10,7 +10,10 @@ void main() {
 
     test('drops a leading article only', () {
       expect(normalizeTitle('A Quiet Blade'), 'quiet blade');
-      expect(normalizeTitle('Return of the Mapmaker'), 'return of the mapmaker');
+      expect(
+        normalizeTitle('Return of the Mapmaker'),
+        'return of the mapmaker',
+      );
       expect(normalizeTitle('The'), 'the');
     });
 
@@ -39,8 +42,10 @@ void main() {
     });
 
     test('different series stay different', () {
-      expect(normalizeTitle('Second Tide') == normalizeTitle('Second Tide 2'),
-          isFalse);
+      expect(
+        normalizeTitle('Second Tide') == normalizeTitle('Second Tide 2'),
+        isFalse,
+      );
     });
   });
 }

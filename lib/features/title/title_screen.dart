@@ -1,0 +1,407 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/theme/tokens.dart';
+import '../../app/widgets/common.dart';
+import '../../app/widgets/series_widgets.dart';
+import '../../data/repos/providers.dart';
+import '../../sources/api/exceptions.dart';
+import '../../sources/api/models.dart';
+import '../../sources/api/registry.dart';
+
+/// Opens the title page for a catalog item.
+void openTitle(BuildContext context, CatalogItem item) {
+  context.push(
+    '/title/${item.sourceId}/${Uri.encodeComponent(item.series.key)}',
+    extra: item.series,
+  );
+}
+
+class TitleScreen extends ConsumerWidget {
+  const TitleScreen({
+    super.key,
+    required this.sourceId,
+    required this.seriesKey,
+    this.summary,
+  });
+
+  final String sourceId;
+  final String seriesKey;
+
+  /// What the list already knew, shown at once while details load.
+  final SeriesSummary? summary;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final title = (sourceId: sourceId, key: seriesKey);
+    final details = ref.watch(titleDetailsProvider(title));
+    final bookmarked = ref.watch(bookmarkedProvider(title)).value ?? false;
+    final sourceName =
+        ref.watch(sourceRegistryProvider).byId(sourceId)?.info.name ?? sourceId;
+
+    Future<void> toggleBookmark() async {
+      final loaded = details.value;
+      if (loaded == null) return;
+      final repo = ref.read(libraryRepoProvider);
+      final id = await repo.ensureTitle(sourceId, sourceName, loaded);
+      await repo.setBookmarked(id, !bookmarked);
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: Gap.m),
+            child: ShelpIconButton(
+              icon: bookmarked ? Icons.bookmark : Icons.bookmark_border,
+              label: bookmarked ? 'Remove bookmark' : 'Bookmark',
+              onPressed: toggleBookmark,
+            ),
+          ),
+        ],
+      ),
+      body: details.when(
+        loading: () => _Body(
+          title: title,
+          name: summary?.name ?? '',
+          coverUrl: summary?.coverUrl,
+          sourceName: sourceName,
+          loading: true,
+        ),
+        error: (error, _) => FailurePanel(
+          error: error,
+          onRetry: () => ref.invalidate(titleDetailsProvider(title)),
+        ),
+        data: (d) => _Body(
+          title: title,
+          name: d.name,
+          coverUrl: d.coverUrl,
+          sourceName: sourceName,
+          details: d,
+        ),
+      ),
+    );
+  }
+}
+
+class _Body extends ConsumerWidget {
+  const _Body({
+    required this.title,
+    required this.name,
+    required this.coverUrl,
+    required this.sourceName,
+    this.details,
+    this.loading = false,
+  });
+
+  final TitleRef title;
+  final String name;
+  final String? coverUrl;
+  final String sourceName;
+  final SeriesDetails? details;
+  final bool loading;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = ShelpColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final d = details;
+
+    final facts = [
+      if (d?.status != null) _capitalize(d!.status!),
+      if (d?.type != null) _capitalize(d!.type!),
+      if (d?.chapterCount != null) '${d!.chapterCount} chapters',
+    ].join(' · ');
+    final people = {
+      if (d?.author != null) d!.author!,
+      if (d?.artist != null) d!.artist!,
+    }.join(' · ');
+
+    // Chapters are only asked for once the title itself has loaded.
+    final chapters = d == null ? null : ref.watch(chaptersProvider(title));
+    final all = chapters?.value ?? const <ChapterInfo>[];
+    // Until the full list is here, show the newest few the listing gave us.
+    final rows = all.isNotEmpty ? all : (d?.previewChapters ?? const []);
+    final failure = chapters != null && chapters.hasError
+        ? chapters.error
+        : null;
+
+    final header = <Widget>[
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          SizedBox(width: 116, child: CoverImage(url: coverUrl)),
+          const SizedBox(width: Gap.l),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(name, style: ShelpType.display(24)),
+                if (facts.isNotEmpty) ...[
+                  const SizedBox(height: Gap.s),
+                  Text(facts, style: text.bodyMedium?.copyWith(color: c.muted)),
+                ],
+                if (people.isNotEmpty) ...[
+                  const SizedBox(height: Gap.xs),
+                  Text(
+                    people,
+                    style: text.bodyMedium?.copyWith(color: c.muted),
+                  ),
+                ],
+                const SizedBox(height: Gap.xs),
+                Text(
+                  'On $sourceName',
+                  style: text.bodySmall?.copyWith(color: c.muted),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      if (loading)
+        const Padding(
+          padding: EdgeInsets.only(top: Gap.xxl),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      if (d != null) ...[
+        if (d.genres.isNotEmpty) ...[
+          const SizedBox(height: Gap.xl),
+          Wrap(
+            spacing: Gap.s,
+            runSpacing: Gap.s,
+            children: [
+              for (final genre in d.genres)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: Gap.m,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.surface,
+                    borderRadius: BorderRadius.circular(Radii.pill),
+                  ),
+                  child: Text(genre, style: text.bodySmall),
+                ),
+            ],
+          ),
+        ],
+        if (d.description != null) ...[
+          const SizedBox(height: Gap.xl),
+          Text(d.description!, style: text.bodyMedium),
+        ],
+        if (d.alternativeNames.isNotEmpty) ...[
+          const SizedBox(height: Gap.xl),
+          Text('Also known as', style: text.titleMedium),
+          const SizedBox(height: Gap.xs),
+          Text(
+            d.alternativeNames.join('\n'),
+            style: text.bodyMedium?.copyWith(color: c.muted),
+          ),
+        ],
+        if (rows.isNotEmpty) ...[
+          const SizedBox(height: Gap.xl),
+          Text(
+            all.isNotEmpty ? '${all.length} chapters' : 'Latest chapters',
+            style: text.titleMedium,
+          ),
+          const SizedBox(height: Gap.xs),
+        ],
+      ],
+    ];
+
+    final footer = <Widget>[
+      if (chapters != null && chapters.isLoading)
+        Padding(
+          padding: const EdgeInsets.only(top: Gap.l),
+          child: Row(
+            children: [
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: Gap.m),
+              Expanded(
+                child: Text(
+                  'Loading every chapter',
+                  style: text.bodyMedium?.copyWith(color: c.muted),
+                ),
+              ),
+            ],
+          ),
+        ),
+      if (failure != null)
+        _ChaptersFailure(
+          error: failure,
+          onVerify: failure is ChallengeRequired
+              ? () async {
+                  await context.push(
+                    '/verify',
+                    extra: (url: failure.url, sourceName: sourceName),
+                  );
+                  ref.invalidate(chaptersProvider(title));
+                }
+              : null,
+          onRetry: () => ref.invalidate(chaptersProvider(title)),
+        ),
+      if (d != null) ...[
+        const SizedBox(height: Gap.xl),
+        _Notice(
+          'Chapters cannot be opened yet. The reader arrives in the next update.',
+        ),
+      ],
+    ];
+
+    const side = EdgeInsets.symmetric(horizontal: Gap.xl);
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: side.copyWith(top: Gap.s),
+          sliver: SliverList.list(children: header),
+        ),
+        SliverPadding(
+          padding: side,
+          sliver: SliverList.builder(
+            itemCount: rows.length,
+            itemBuilder: (_, i) => _ChapterRow(chapter: rows[i]),
+          ),
+        ),
+        SliverPadding(
+          padding: side.copyWith(bottom: Gap.xxl),
+          sliver: SliverList.list(children: footer),
+        ),
+      ],
+    );
+  }
+
+  static String _capitalize(String s) =>
+      s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
+}
+
+class _ChapterRow extends StatelessWidget {
+  const _ChapterRow({required this.chapter});
+
+  final ChapterInfo chapter;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ShelpColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final date = chapter.uploadedAt?.toLocal();
+    return Container(
+      constraints: const BoxConstraints(minHeight: kTouchTarget),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: c.line)),
+      ),
+      padding: const EdgeInsets.symmetric(vertical: Gap.s),
+      child: Row(
+        children: [
+          Expanded(child: Text(chapter.numberText, style: text.labelLarge)),
+          if (date != null)
+            Text(
+              '${date.year}-${_two(date.month)}-${_two(date.day)}',
+              style: text.bodySmall?.copyWith(color: c.muted),
+            ),
+          if (chapter.locked) ...[
+            const SizedBox(width: Gap.s),
+            Icon(
+              Icons.lock_outline,
+              size: 18,
+              color: c.muted,
+              semanticLabel: 'Locked',
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static String _two(int n) => n.toString().padLeft(2, '0');
+}
+
+/// A quiet information card.
+class _Notice extends StatelessWidget {
+  const _Notice(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ShelpColors.of(context);
+    return Container(
+      padding: const EdgeInsets.all(Gap.l),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(Radii.card),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.info_outline, color: c.accent, size: 20),
+          const SizedBox(width: Gap.m),
+          Expanded(
+            child: Text(
+              message,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: c.muted),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Why the full chapter list is missing, and the way forward.
+class _ChaptersFailure extends StatelessWidget {
+  const _ChaptersFailure({
+    required this.error,
+    required this.onRetry,
+    this.onVerify,
+  });
+
+  final Object error;
+  final VoidCallback onRetry;
+
+  /// Set when the source asks for a verification the user can complete.
+  final VoidCallback? onVerify;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = ShelpColors.of(context);
+    final text = Theme.of(context).textTheme;
+    final f = describeFailure(error);
+    return Container(
+      margin: const EdgeInsets.only(top: Gap.l),
+      padding: const EdgeInsets.all(Gap.l),
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(Radii.card),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            onVerify != null
+                ? 'Verification needed for the chapter list'
+                : 'Could not load the chapter list',
+            style: text.titleMedium,
+          ),
+          const SizedBox(height: Gap.xs),
+          Text(
+            onVerify != null
+                ? 'The source wants a quick browser check. You do it once, then the chapters load.'
+                : '${f.title}. ${f.message}',
+            style: text.bodyMedium?.copyWith(color: c.muted),
+          ),
+          const SizedBox(height: Gap.m),
+          FilledButton(
+            onPressed: onVerify ?? onRetry,
+            child: Text(onVerify != null ? 'Open verification' : 'Try again'),
+          ),
+        ],
+      ),
+    );
+  }
+}

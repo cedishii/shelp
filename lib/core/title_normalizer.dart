@@ -16,9 +16,13 @@ String normalizeTitle(String raw) {
 
   // "Season 2", "2nd Season", "S2" -> "s2".
   s = s.replaceAllMapped(
-      RegExp(r'\bseason\s*(\d+)\b'), (m) => 's${m.group(1)}');
+    RegExp(r'\bseason\s*(\d+)\b'),
+    (m) => 's${m.group(1)}',
+  );
   s = s.replaceAllMapped(
-      RegExp(r'\b(\d+)(?:st|nd|rd|th)\s+season\b'), (m) => 's${m.group(1)}');
+    RegExp(r'\b(\d+)(?:st|nd|rd|th)\s+season\b'),
+    (m) => 's${m.group(1)}',
+  );
 
   // Everything that is not a letter or digit becomes a space.
   s = s.replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();

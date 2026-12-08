@@ -6,32 +6,34 @@ import 'tables.dart';
 
 part 'database.g.dart';
 
-@DriftDatabase(tables: [
-  Sources,
-  Titles,
-  TitleAliases,
-  SourceEntries,
-  Chapters,
-  LibraryEntries,
-  Progress,
-  ChapterReads,
-  LinkRejections,
-  CatalogCache,
-])
+@DriftDatabase(
+  tables: [
+    Sources,
+    Titles,
+    TitleAliases,
+    SourceEntries,
+    Chapters,
+    LibraryEntries,
+    Progress,
+    ChapterReads,
+    LinkRejections,
+    CatalogCache,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   /// Pass an executor in tests; the app uses the on-device file.
   AppDatabase([QueryExecutor? executor])
-      : super(executor ?? driftDatabase(name: 'shelp'));
+    : super(executor ?? driftDatabase(name: 'shelp'));
 
   @override
   int get schemaVersion => 1;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        beforeOpen: (details) async {
-          await customStatement('PRAGMA foreign_keys = ON');
-        },
-      );
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA foreign_keys = ON');
+    },
+  );
 }
 
 final databaseProvider = Provider<AppDatabase>((ref) {

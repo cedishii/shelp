@@ -19,4 +19,27 @@ Newest first. One entry per working session: what changed, what was decided, wha
   - Title normalizer and chapter-number parser with tests.
   - 31 tests pass, analyzer clean, debug APK builds. Not yet run on a phone.
 - Not built in milestone 0, by design: any real source, the title-matching scorer beyond normalization, the reader.
-- **Next:** install the debug APK on the phone for a first look, then milestone 1 (Asura source, verification flow, Discover, title page).
+- Released v0.1.0 (prerelease with APK). Repository made public for the day at the user's request so the APK could be downloaded on the phone; to be set back to private.
+- **Milestone 1a built.** Studied Asura's listing pages (details in SOURCES.md): they embed structured data, including alternative names, author and premium flags.
+  - `AsuraSource` in HTTP mode: trending, popular, latest, search, details. Live check (`dart run tool/asura_check.dart`) passed on every part.
+  - Network layer with per-host spacing of requests and typed failures; a verification page becomes `ChallengeRequired` and is never worked around.
+  - Catalog cache in the database: fresh for 15 minutes, stale copy shown if a refresh fails.
+  - Discover with real sections, pull to refresh, per-section failure with retry; search across selected sources; title page with details, other names and the newest chapters (locked ones marked).
+  - Bookmarks work end to end and survive restarts. Opening a title stores its names as aliases for later matching.
+  - Source requests are not retried automatically (the state library's default was switched off for them).
+  - Fixed: the Android app had no internet permission in release builds.
+  - 64 tests pass, analyzer clean. Version 0.2.0. Not yet run on a phone.
+- Split milestone 1: the chapter list and reading need the verification flow, which cannot be developed without real copies of those pages and a phone to test on.
+
+## 2026-12-08
+
+- The user saved two chapter pages from a desktop browser. They turned out to carry the whole chapter list as well as the page images, so no series page is needed (details in SOURCES.md). Saved pages are kept in `samples/`, which is ignored by git.
+- **Milestone 1b built.**
+  - `AsuraSource.chapters()` and `pages()`: chapter list from one chapter page, page images with their sizes, locked chapters refused without a request. Checked against both saved pages with `dart run tool/asura_samples.dart`: 121 chapters, 24 and 12 pages.
+  - Browser session (`SourceBrowser`, off-screen web view) and a verification screen the user completes when the site asks for a check.
+  - Title page shows the full chapter list, with the newest few from the listing while it loads, and a card to verify or retry when it cannot load.
+  - Decided: `webview_flutter` instead of `flutter_inappwebview`, which did not build with the current Android Gradle plugin. Recorded in ARCHITECTURE.md.
+  - Found: chapter images are strips up to about 16,400 px tall. The reader must draw them in slices; noted for milestone 2.
+  - The whole project now follows `dart format`, so some files changed in layout only.
+  - 79 tests pass, analyzer clean, release APK builds (22 MB for 64-bit ARM). The web view parts cannot be tested from the computer and have **not** been run on a phone.
+- **Next:** phone test of the chapter list and verification screen, then milestone 2 (reader and progress).

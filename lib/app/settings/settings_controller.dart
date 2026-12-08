@@ -15,7 +15,8 @@ class AppSettings {
   final ThemeMode themeMode;
   final double textScale;
 
-  AppSettings copyWith({ThemeMode? themeMode, double? textScale}) => AppSettings(
+  AppSettings copyWith({ThemeMode? themeMode, double? textScale}) =>
+      AppSettings(
         themeMode: themeMode ?? this.themeMode,
         textScale: textScale ?? this.textScale,
       );
@@ -26,8 +27,9 @@ final sharedPrefsProvider = Provider<SharedPreferences>(
   (ref) => throw UnimplementedError('sharedPrefsProvider must be overridden'),
 );
 
-final settingsProvider =
-    NotifierProvider<SettingsController, AppSettings>(SettingsController.new);
+final settingsProvider = NotifierProvider<SettingsController, AppSettings>(
+  SettingsController.new,
+);
 
 class SettingsController extends Notifier<AppSettings> {
   static const _themeKey = 'theme_mode';

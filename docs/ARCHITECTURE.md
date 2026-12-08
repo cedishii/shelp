@@ -20,7 +20,7 @@ Status: **approved 2026-12-07.** Implementation starts with milestone 0.
 | Navigation | go_router with a stateful shell | Each bottom tab keeps its own back stack and scroll position |
 | HTTP | dio with a shared cookie jar | Interceptors for rate limiting, retries and challenge detection |
 | HTML parsing | `html` package | Sources parse server-rendered pages |
-| In-app browser | flutter_inappwebview | Needed for the challenge flow and for sites whose pages only open in a real browser session |
+| In-app browser | webview_flutter | Needed for the challenge flow and for sites whose pages only open in a real browser session. Chosen on 2026-12-08 over flutter_inappwebview, whose Android part did not build with the current Android Gradle plugin; webview_flutter is maintained by the Flutter team |
 | Images | Disk cache via flutter_cache_manager, custom reader image widget | Control over decode size and preloading (see TECHNICAL.md) |
 | Background work | workmanager | Periodic update checks, best effort |
 | Settings | shared_preferences | Small key/value settings; everything else lives in Drift |

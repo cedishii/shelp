@@ -42,11 +42,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
             showSelectedIcon: false,
             segments: const [
               ButtonSegment(
-                  value: ReadingStatus.reading, label: Text('Reading')),
+                value: ReadingStatus.reading,
+                label: Text('Reading'),
+              ),
               ButtonSegment(
-                  value: ReadingStatus.onHold, label: Text('On hold')),
+                value: ReadingStatus.onHold,
+                label: Text('On hold'),
+              ),
               ButtonSegment(
-                  value: ReadingStatus.dropped, label: Text('Dropped')),
+                value: ReadingStatus.dropped,
+                label: Text('Dropped'),
+              ),
             ],
             selected: {_segment},
             onSelectionChanged: (set) => setState(() => _segment = set.first),

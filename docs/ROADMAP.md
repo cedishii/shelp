@@ -5,7 +5,8 @@ Status: **approved 2026-12-07.** Each milestone ends with something usable on th
 | # | Milestone | Delivers |
 |---|---|---|
 | 0 | Foundation (**done 2026-12-07**) | Flutter scaffold, design tokens for dark and light themes, text size setting, core components, four-tab shell with empty states, Drift schema v1, `Source` interface and registry, test setup. Approved visual mock |
-| 1 | Asura + Discover | Asura source (browse, search, details, chapters, pages), verification flow, Discover with sections and source filter, title page |
+| 1a | Asura listings + Discover (**done 2026-12-07**) | Asura source in HTTP mode (trending, popular, latest, search, details), catalog cache, Discover with sections and source filter, search, title page, working bookmarks |
+| 1b | Verification + chapters (**built 2026-12-08, needs a phone test**) | In-app browser session and verification screen, full chapter list on the title page, chapter pages for Asura (used by the reader in milestone 2). The browser part can only be confirmed on the phone |
 | 2 | Reader + progress | Vertical and paged reader, preloading and caching, continuous progress saving, automatic Reading status, Continue Reading, resume at exact position |
 | 3 | Library | Library segments, Bookmarks, Archive, status changes, read/unread marking |
 | 4 | Multi-source | Second source (Mgeko), title linking, chapter sheet with source filter, source switching in the reader, source manager |

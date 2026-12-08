@@ -12,8 +12,7 @@ class ProfileScreen extends StatelessWidget {
       body: const EmptyPanel(
         icon: Icons.person_outline,
         title: 'Your reading, in one place',
-        message:
-            'Reading stats, and backup and restore of your library, will live here.',
+        message: 'Reading stats, and backup and restore of your library, will live here.',
       ),
     );
   }

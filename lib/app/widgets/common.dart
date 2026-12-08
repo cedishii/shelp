@@ -93,8 +93,10 @@ class EmptyPanel extends StatelessWidget {
             Container(
               width: 72,
               height: 72,
-              decoration:
-                  BoxDecoration(color: c.surface, shape: BoxShape.circle),
+              decoration: BoxDecoration(
+                color: c.surface,
+                shape: BoxShape.circle,
+              ),
               child: Icon(icon, size: 32, color: c.accent),
             ),
             const SizedBox(height: Gap.xl),
