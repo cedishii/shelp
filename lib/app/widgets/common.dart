@@ -33,10 +33,18 @@ class ShelpIconButton extends StatelessWidget {
 
 /// The large title row at the top of each tab.
 class ScreenHeader extends StatelessWidget {
-  const ScreenHeader({super.key, required this.title, this.actions = const []});
+  const ScreenHeader({
+    super.key,
+    required this.title,
+    this.actions = const [],
+    this.showLogo = false,
+  });
 
   final String title;
   final List<Widget> actions;
+
+  /// Shows the shelp logo in place of the title text.
+  final bool showLogo;
 
   @override
   Widget build(BuildContext context) {
@@ -45,12 +53,17 @@ class ScreenHeader extends StatelessWidget {
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              title,
-              style: Theme.of(context).textTheme.headlineMedium,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: showLogo
+                ? const Align(
+                    alignment: Alignment.centerLeft,
+                    child: ShelpLogo(height: 34),
+                  )
+                : Text(
+                    title,
+                    style: Theme.of(context).textTheme.headlineMedium,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
           ),
           for (final action in actions)
             Padding(
@@ -58,6 +71,30 @@ class ScreenHeader extends StatelessWidget {
               child: action,
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// The shelp logo (mark and word), in the version made for the current
+/// brightness.
+class ShelpLogo extends StatelessWidget {
+  const ShelpLogo({super.key, this.height = 34});
+
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Semantics(
+      label: 'shelp',
+      image: true,
+      child: Image.asset(
+        dark ? 'assets/shelp-logo-on-dark.png' : 'assets/shelp-logo.png',
+        height: height,
+        cacheHeight: (height * MediaQuery.devicePixelRatioOf(context)).round(),
+        filterQuality: FilterQuality.medium,
+        excludeFromSemantics: true,
       ),
     );
   }

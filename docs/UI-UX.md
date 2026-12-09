@@ -7,7 +7,8 @@ Status: **approved 2026-12-07.**
 Shelp should feel like its own product: cover-forward, dark-first, calm surfaces with one confident accent. Not a list-and-toolbar utility.
 
 - **Covers are the interface.** Large, properly cropped covers with consistent corner radius; text sits beside or under them, never crammed on top without a scrim.
-- **Dark is the primary theme.** Slate-charcoal surfaces in three elevation steps rather than pure black, one accent colour for selection and progress, and a light theme derived from the same tokens later.
+- **Dark is the primary theme.** Navy-ink surfaces in three elevation steps rather than pure black, one accent colour for selection and progress, and a light theme on warm paper from the same tokens.
+- **Brand (2026-12-09).** Orange `#E2703A`, ink `#1F2430`, paper `#F4F1EA`, from the logo files in `assets/`. Text and icons on the orange are ink, not white, so they stay readable. The Discover header shows the logo; the launcher icon is adaptive (orange background, white mark, monochrome for themed icons) and the splash is the mark on orange.
 - **Ambient colour from the cover** on the title page and reader chrome, so each series feels distinct.
 - **One design system.** Spacing scale, radii, type scale, and a fixed set of components (cover card, section header, chip, sheet, progress bar, empty/error panel) used on every screen.
 - **Motion with purpose.** Cover-to-title shared transition, sheets that follow the finger, skeleton placeholders instead of spinners. Nothing decorative that slows navigation.
@@ -26,7 +27,7 @@ Bottom navigation, four tabs:
 
 The top bar carries three buttons: a general search (across the selected sources), Profile (reading stats, backup and restore) and Settings. The source manager opens from the source picker and from Settings; it holds the priority order, primary stars, enable switches and "Add a site by URL".
 
-A four-screen mock (Discover, Library, Title page, Reader) exists as a design canvas: https://claude.ai/artifact/KXaKBcRfV3w7Ns6Ba9K3zc. It proposes graphite surfaces with a periwinkle accent, Space Grotesk for headings and Inter for text. Not yet approved.
+A four-screen mock (Discover, Library, Title page, Reader) exists as a design canvas: https://claude.ai/artifact/KXaKBcRfV3w7Ns6Ba9K3zc. It proposed graphite surfaces with a periwinkle accent, Space Grotesk for headings and Inter for text; the fonts stayed, the colours were replaced by the brand palette above.
 
 ### Source picker
 
@@ -84,4 +85,4 @@ Every screen defines four states before it is considered done: loading (skeleton
 
 ## Open
 
-- Final palette, accent colour and typeface: to be chosen from a mock of four screens (Discover, Library, Title, Reader).
+- Palette and typeface: settled (brand palette above; Space Grotesk and Inter).

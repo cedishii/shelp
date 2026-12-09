@@ -53,6 +53,7 @@ class DiscoverScreen extends ConsumerWidget {
       children: [
         ScreenHeader(
           title: 'shelp',
+          showLogo: true,
           actions: [
             ShelpIconButton(
               icon: Icons.search,

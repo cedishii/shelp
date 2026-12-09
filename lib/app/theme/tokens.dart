@@ -45,27 +45,29 @@ class ShelpColors extends ThemeExtension<ShelpColors> {
   final Color onAccent;
   final Color danger;
 
+  // The brand: orange #E2703A, ink #1F2430, paper #F4F1EA. Text on the
+  // orange is ink, not white, so labels stay readable.
   static const dark = ShelpColors(
-    bg: Color(0xFF121417),
-    surface: Color(0xFF1B1F24),
-    raised: Color(0xFF262B32),
-    line: Color(0xFF2E343C),
-    ink: Color(0xFFF3F5F7),
-    muted: Color(0xFFA3ACB6),
-    accent: Color(0xFFA9B8FF),
-    onAccent: Color(0xFF121417),
+    bg: Color(0xFF171A22),
+    surface: Color(0xFF1F2430),
+    raised: Color(0xFF2A303D),
+    line: Color(0xFF353C4B),
+    ink: Color(0xFFF4F1EA),
+    muted: Color(0xFFABAEB8),
+    accent: Color(0xFFE2703A),
+    onAccent: Color(0xFF1F2430),
     danger: Color(0xFFFF9C8F),
   );
 
   static const light = ShelpColors(
-    bg: Color(0xFFF6F7FA),
-    surface: Color(0xFFFFFFFF),
-    raised: Color(0xFFECEEF3),
-    line: Color(0xFFD9DDE5),
-    ink: Color(0xFF14171C),
-    muted: Color(0xFF566070),
-    accent: Color(0xFF3D4FB8),
-    onAccent: Color(0xFFFFFFFF),
+    bg: Color(0xFFF4F1EA),
+    surface: Color(0xFFFBF9F5),
+    raised: Color(0xFFEAE5DA),
+    line: Color(0xFFDCD5C7),
+    ink: Color(0xFF1F2430),
+    muted: Color(0xFF5E6472),
+    accent: Color(0xFFE2703A),
+    onAccent: Color(0xFF1F2430),
     danger: Color(0xFFB3261E),
   );
 

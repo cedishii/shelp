@@ -78,3 +78,8 @@ Newest first. One entry per working session: what changed, what was decided, wha
 - **Smoothness**: covers decoded at drawn size, wide reader pages at screen width, the title page under the reader no longer rebuilds every second, and tabs fade. Details in TECHNICAL.md.
 - 151 tests pass, analyzer clean.
 - Released v1.1.0. User found non-manga on the Manga shelf. Cause: sites' own type labels (Vortex marks a Korean series "MANGA"; Madara sites often default to "Manga"). Fixed: a manga label counts only from a source marked as publishing manga, and none is yet. 153 tests pass.
+- **Brand, release 1.2.0.** The user supplied the logo, icon and palette (`assets/`): orange `#E2703A`, ink `#1F2430`, paper `#F4F1EA`.
+  - Theme tokens moved to the brand palette in dark and light; text on the orange is ink, not white, for contrast.
+  - Discover header shows the logo (dark-background version in dark mode).
+  - Adaptive launcher icon (orange background, white mark, monochrome layer for themed icons), made with flutter_launcher_icons; `tool/make_icon_foreground.dart` cuts the mark out of the app icon.
+  - Launch splash is the mark on orange, including the Android 12+ splash.
