@@ -124,9 +124,9 @@ void main() {
     );
   });
 
-  test('the built-in registry holds Asura', () {
+  test('the built-in registry holds Asura and Mgeko', () {
     final registry = SourceRegistry(builtInSources(_NoHttp(), _NoBrowser()));
-    expect(registry.all.map((s) => s.info.id), ['asura']);
+    expect(registry.all.map((s) => s.info.id), ['asura', 'mgeko']);
   });
 
   test('filter label describes the selection', () {

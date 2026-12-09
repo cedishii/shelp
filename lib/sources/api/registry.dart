@@ -4,6 +4,7 @@ import '../../data/net/source_browser.dart';
 import '../../data/net/source_http.dart';
 import '../../data/net/webview_source_browser.dart';
 import '../asura/asura_source.dart';
+import '../mgeko/mgeko_source.dart';
 import 'source.dart';
 
 /// Every source the app knows about, by id.
@@ -33,6 +34,7 @@ class SourceRegistry {
 /// Sources compiled into the app.
 List<Source> builtInSources(SourceHttp http, SourceBrowser browser) => [
   AsuraSource(http, browser: browser),
+  MgekoSource(http),
 ];
 
 final sourceHttpProvider = Provider<SourceHttp>((ref) => DioSourceHttp());

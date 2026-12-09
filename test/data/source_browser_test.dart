@@ -25,9 +25,17 @@ void main() {
     expect(
       looksLikeChallenge(
         title: 'Some site',
-        html: '<script src="/cdn-cgi/challenge-platform/x.js"></script>',
+        html: '<script>window._cf_chl_opt = {};</script>',
       ),
       isTrue,
+    );
+    // Ordinary pages also load a script from the protection's folder.
+    expect(
+      looksLikeChallenge(
+        title: 'Some site',
+        html: '<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js">',
+      ),
+      isFalse,
     );
     expect(
       looksLikeChallenge(

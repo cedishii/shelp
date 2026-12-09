@@ -15,12 +15,16 @@ abstract interface class SourceBrowser {
 }
 
 /// Whether a loaded page is a verification page instead of the content.
+///
+/// Ordinary pages behind the same protection also load a small script from
+/// its "challenge-platform" folder, so that folder alone proves nothing. A
+/// verification page is recognised by its title or by the options block and
+/// widget only it carries.
 bool looksLikeChallenge({required String title, required String html}) {
   final t = title.toLowerCase();
   return t.contains('just a moment') ||
       t.contains('attention required') ||
       t.contains('verify you are human') ||
-      html.contains('challenge-platform') ||
-      html.contains('cf-chl-') ||
+      html.contains('_cf_chl_opt') ||
       html.contains('cf-turnstile');
 }

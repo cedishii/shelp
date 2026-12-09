@@ -46,7 +46,8 @@ Pushed screens: Title page, Reader, Source catalog (browse one source), Source m
 
 - Cover, name, status, description, genres.
 - Primary button: **Start** / **Resume Ch. N** (resumes at the exact position).
-- Secondary: Bookmark toggle, status menu (Reading, On hold, Dropped, Completed).
+- Secondary: Bookmark toggle, and a library button under the cover that shows the current list (or "Add to library") and opens a sheet with Reading, On hold, Dropped, Completed and Remove from library.
+- Until the reader exists, Mark as completed is shown on every title that is not completed (built 2026-12-09).
 - **Mark as completed** is a visible button, not only a menu item: on the title page once the latest chapter is read, and on the end-of-chapter card of the last available chapter. It moves the title to Archive and can be undone from there.
 - "Available on" row listing linked sources, with link/unlink.
 - Chapter list preview that opens the chapter sheet.

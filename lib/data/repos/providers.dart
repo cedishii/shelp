@@ -5,6 +5,7 @@ import '../../sources/api/exceptions.dart';
 import '../../sources/api/models.dart';
 import '../../sources/api/registry.dart';
 import '../db/database.dart';
+import '../db/tables.dart';
 import 'catalog_repo.dart';
 import 'library_repo.dart';
 
@@ -136,3 +137,15 @@ final bookmarkedProvider = StreamProvider.family<bool, TitleRef>(
 final bookmarksProvider = StreamProvider<List<SavedTitle>>(
   (ref) => ref.watch(libraryRepoProvider).watchBookmarks(),
 );
+
+/// Which library list a title is in; null when it is in none.
+final readingStatusProvider = StreamProvider.family<ReadingStatus?, TitleRef>(
+  (ref, title) =>
+      ref.watch(libraryRepoProvider).watchStatus(title.sourceId, title.key),
+);
+
+/// The titles in one library list.
+final libraryListProvider =
+    StreamProvider.family<List<SavedTitle>, ReadingStatus>(
+      (ref, status) => ref.watch(libraryRepoProvider).watchWithStatus(status),
+    );

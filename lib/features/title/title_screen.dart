@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/theme/tokens.dart';
 import '../../app/widgets/common.dart';
 import '../../app/widgets/series_widgets.dart';
+import '../../data/db/tables.dart';
 import '../../data/repos/providers.dart';
 import '../../sources/api/exceptions.dart';
 import '../../sources/api/models.dart';
@@ -159,6 +160,10 @@ class _Body extends ConsumerWidget {
           ),
         ],
       ),
+      if (d != null) ...[
+        const SizedBox(height: Gap.l),
+        _LibraryActions(title: title, sourceName: sourceName, details: d),
+      ],
       if (loading)
         const Padding(
           padding: EdgeInsets.only(top: Gap.xxl),
@@ -402,6 +407,99 @@ class _ChaptersFailure extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+const _statusLabels = {
+  ReadingStatus.reading: 'Reading',
+  ReadingStatus.onHold: 'On hold',
+  ReadingStatus.dropped: 'Dropped',
+  ReadingStatus.completed: 'Completed',
+};
+
+/// The library controls of a title: which list it is in, and the visible
+/// Mark as completed button that sends it to Archive.
+class _LibraryActions extends ConsumerWidget {
+  const _LibraryActions({
+    required this.title,
+    required this.sourceName,
+    required this.details,
+  });
+
+  final TitleRef title;
+  final String sourceName;
+  final SeriesDetails details;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(readingStatusProvider(title)).value;
+
+    Future<void> setStatus(ReadingStatus? next) async {
+      final repo = ref.read(libraryRepoProvider);
+      final id = await repo.ensureTitle(title.sourceId, sourceName, details);
+      await repo.setStatus(id, next);
+      if (!context.mounted) return;
+      final message = switch (next) {
+        null => 'Removed from your library',
+        ReadingStatus.completed => 'Marked as completed. It is in Archive now',
+        _ => 'Moved to ${_statusLabels[next]}',
+      };
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
+    }
+
+    Future<void> choose() async {
+      final picked = await showModalBottomSheet<(ReadingStatus?,)>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (context) => SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final option in ReadingStatus.values)
+                  ListTile(
+                    title: Text(_statusLabels[option]!),
+                    subtitle: option == ReadingStatus.completed
+                        ? const Text('Moves the title to Archive')
+                        : null,
+                    trailing: option == status ? const Icon(Icons.check) : null,
+                    onTap: () => Navigator.pop(context, (option,)),
+                  ),
+                if (status != null)
+                  ListTile(
+                    title: const Text('Remove from library'),
+                    onTap: () => Navigator.pop(context, (null,)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      if (picked != null && picked.$1 != status) await setStatus(picked.$1);
+    }
+
+    return Wrap(
+      spacing: Gap.m,
+      runSpacing: Gap.s,
+      children: [
+        OutlinedButton.icon(
+          onPressed: choose,
+          icon: Icon(status == null ? Icons.add : Icons.expand_more),
+          label: Text(
+            status == null ? 'Add to library' : _statusLabels[status]!,
+          ),
+        ),
+        if (status != ReadingStatus.completed)
+          FilledButton.tonalIcon(
+            onPressed: () => setStatus(ReadingStatus.completed),
+            icon: const Icon(Icons.check),
+            label: const Text('Mark as completed'),
+          ),
+      ],
     );
   }
 }

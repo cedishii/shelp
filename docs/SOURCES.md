@@ -123,6 +123,37 @@ Decisions that follow from this:
 
 Not yet confirmed on a phone: that the off-screen web view loads chapter pages, whether Asura shows a check to it at all, how long a passed check lasts, and that the page HTML still carries the component props after the page's scripts have run.
 
+## Mgeko (second source, built 2026-12-09)
+
+`www.mgeko.cc`. Its `robots.txt` allows everything. Every page is plain server-rendered HTML that loads over HTTP, so the source needs no browser session and no verification.
+
+| Page | Address | What is read |
+|---|---|---|
+| Latest | `/jumbo/manga/` (`?results=N` for page N) | `ul.novel-list.chapters li.novel-item`: link, name, cover (`data-src`), newest chapter |
+| Popular | `/jumbo/manga/?hot=true` | same list |
+| Trending | `/jumbo/manga/` | the "most viewed" strip (`.swiper-slide`) |
+| Search | `/search/?search=<words>` | `li.novel-item`: link, name, cover, author, newest chapter |
+| Series | `/manga/<slug>/` | name, other names, author, cover, status, genres, summary |
+| Chapters | `/manga/<slug>/all-chapters/` | `ul.chapter-list li a`: reader link, label, date |
+| Reader | `/reader/en/<chapter-slug>/` | `#chapter-reader img`, in order, on `imgsrv5.com` |
+
+Decisions:
+
+- **Series key** is the slug in the address. **Chapter key** is the reader slug.
+- **Chapter labels** look like `85-eng-li`, `191-2-eng-li` (191.2), `73-s2-start-eng-li`. The number is the leading digits, plus a decimal part only when it is followed by a dash or the end. A label with no leading number stays unnumbered.
+- **Other names** are split on `;`, `|` and ` / ` only, never on commas (names contain them). The site's filler word "Updating" is dropped, for names and authors alike.
+- The **kind** (manhwa, manhua, manga) is filed among the genres and is moved out to `type`.
+- The **summary** has a stock sentence in front of it; everything up to "The Summary is" is cut.
+- **Dates** are written like `Dec. 6, 2026, 7:55 a.m.`, without a time zone, and are kept as written.
+- No chapters are locked on this site. Page sizes are not stated.
+- Live check: `dart run tool/mgeko_check.dart`.
+
+## comix.to (studied 2026-12-09, not added)
+
+The home page and series pages embed their data, including other names and links to AniList, MyAnimeList and MangaUpdates. But the chapter list, search results and page images come from a data service that the site guards on purpose: the code that calls it is obfuscated, runs inside a script virtual machine, and attaches signals about whether a person is interacting with the page.
+
+Reading that service from shelp would mean imitating those signals, which is working around an access control. That is against the access policy above, so comix.to is **not added as a source**. An honest alternative, if wanted: list its titles in Discover and open the site's own reader in the in-app browser, without progress tracking inside shelp.
+
 ## Matching titles across sources
 
 The same series is often listed under different names: a translated name on one site, a romanized one on another, a shortened or renamed one on a third. Matching therefore never relies on the display name alone, and a wrong merge is treated as worse than a missed one.

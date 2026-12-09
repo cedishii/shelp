@@ -1,31 +1,34 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/tokens.dart';
 import '../../app/widgets/common.dart';
 import '../../data/db/tables.dart';
+import '../../data/repos/providers.dart';
+import 'saved_titles.dart';
 
-class LibraryScreen extends StatefulWidget {
+class LibraryScreen extends ConsumerStatefulWidget {
   const LibraryScreen({super.key});
 
   @override
-  State<LibraryScreen> createState() => _LibraryScreenState();
+  ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends State<LibraryScreen> {
+class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   ReadingStatus _segment = ReadingStatus.reading;
 
   static const _empty = {
     ReadingStatus.reading: (
       'Nothing in progress',
-      'Start any chapter and the title is added here automatically, with your place saved as you read.',
+      'Open a title and tap Add to library. Once the reader is built, starting a chapter will add it here by itself.',
     ),
     ReadingStatus.onHold: (
       'Nothing on hold',
-      'Titles you pause are kept here with their progress.',
+      'Open a title, tap its library button and choose On hold.',
     ),
     ReadingStatus.dropped: (
       'Nothing dropped',
-      'Titles you stop reading are kept here, in case you change your mind.',
+      'Open a title, tap its library button and choose Dropped. It stays here in case you change your mind.',
     ),
   };
 
@@ -59,10 +62,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
           ),
         ),
         Expanded(
-          child: EmptyPanel(
-            icon: Icons.collections_bookmark_outlined,
-            title: title,
-            message: message,
+          child: SavedTitles(
+            titles: ref.watch(libraryListProvider(_segment)),
+            onRetry: () => ref.invalidate(libraryListProvider(_segment)),
+            empty: EmptyPanel(
+              icon: Icons.collections_bookmark_outlined,
+              title: title,
+              message: message,
+            ),
           ),
         ),
       ],

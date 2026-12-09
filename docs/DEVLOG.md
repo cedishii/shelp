@@ -42,4 +42,15 @@ Newest first. One entry per working session: what changed, what was decided, wha
   - Found: chapter images are strips up to about 16,400 px tall. The reader must draw them in slices; noted for milestone 2.
   - The whole project now follows `dart format`, so some files changed in layout only.
   - 79 tests pass, analyzer clean, release APK builds (22 MB for 64-bit ARM). The web view parts cannot be tested from the computer and have **not** been run on a phone.
-- **Next:** phone test of the chapter list and verification screen, then milestone 2 (reader and progress).
+
+## 2026-12-09
+
+- Released v0.2.0. The user tested it on the phone: the chapter list loads and bookmarks work. That confirms the off-screen web view reads Asura's chapter pages.
+- User asked for Mgeko and comix.to, for more sites, and for a way to use the Library and Archive tabs, which had no controls yet.
+- **Mgeko added** as the second source, HTTP only (details in SOURCES.md). Live check passed on every part: 50 titles per listing, search, details, 88 and 208 chapters on two series, 54 pages.
+- **comix.to studied and not added.** Its chapter data sits behind a guarded data service; reading it would mean working around an access control. Recorded in SOURCES.md with an alternative.
+- **Library controls built**, ahead of the reader because the user asked: a library button on the title page (Reading, On hold, Dropped, Completed, Remove), a visible Mark as completed button, Library segments and Archive showing their titles. Bookmark stays independent of the status.
+- Titles from Asura and Mgeko are separate entries for now; linking the same series across sources is still milestone 4.
+- Fixed: the verification-page check also matched ordinary pages that load a script from the same protection; it now looks for what only a verification page has.
+- 96 tests pass, analyzer clean. Version 0.3.0. The new parts have not been run on a phone.
+- **Next:** milestone 2 (reader and progress).

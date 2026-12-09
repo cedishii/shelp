@@ -10,7 +10,7 @@ Personal project, not for distribution.
 
 ## Status
 
-Version 0.2.0. Discover lists trending, popular and latest titles from Asura Scans, search works, title pages show details and the newest chapters, and bookmarks are saved. The title page loads the full chapter list through the in-app browser, with a verification screen for when the site asks for a check. Reading is not built yet; the reader is the next step.
+Version 0.3.0. Discover lists trending, popular and latest titles from Asura Scans and Mgeko, search works across both, and title pages show details and the full chapter list. A title can be bookmarked, added to a library list (Reading, On hold, Dropped) or marked as completed, which moves it to Archive. Reading is not built yet; the reader is the next step.
 
 ## Stack
 

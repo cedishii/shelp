@@ -233,4 +233,82 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Could not load the chapter list'), findsNothing);
   });
+
+  testWidgets('a title is added to the library, moved, and sent to Archive', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      registry: SourceRegistry([
+        FakeSource('alpha', 'Alpha Scans', series: _series),
+      ]),
+    );
+    await tester.tap(find.text('Ashen Crown').first);
+    await tester.pumpAndSettle();
+
+    // Add to library, as Reading.
+    await tester.tap(find.text('Add to library'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Reading'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add to library'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Reading'), findsOneWidget);
+
+    // Move it to On hold through the same button.
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Reading'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('On hold'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(OutlinedButton, 'On hold'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Library'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing in progress'), findsOneWidget);
+    await tester.tap(find.text('On hold'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ashen Crown'), findsOneWidget);
+
+    // Open it from the library and mark it completed.
+    await tester.tap(find.text('Ashen Crown'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark as completed'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark as completed'), findsNothing);
+    expect(find.widgetWithText(OutlinedButton, 'Completed'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing on hold'), findsOneWidget);
+    await tester.tap(find.text('Archive'));
+    await tester.pumpAndSettle();
+    expect(find.text('Ashen Crown'), findsOneWidget);
+    expect(find.text('Nothing finished yet'), findsNothing);
+  });
+
+  testWidgets('a title can be removed from the library', (tester) async {
+    await pumpApp(
+      tester,
+      registry: SourceRegistry([
+        FakeSource('alpha', 'Alpha Scans', series: _series),
+      ]),
+    );
+    await tester.tap(find.text('Ashen Crown').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mark as completed'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Completed'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Remove from library'));
+    await tester.pumpAndSettle();
+    expect(find.text('Add to library'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Archive'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nothing finished yet'), findsOneWidget);
+  });
 }

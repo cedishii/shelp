@@ -3,6 +3,7 @@ import 'package:drift/drift.dart';
 import '../../core/title_normalizer.dart';
 import '../../sources/api/models.dart';
 import '../db/database.dart';
+import '../db/tables.dart';
 
 /// A saved title with the source listing it can be opened from.
 typedef SavedTitle = ({TitleRow title, SourceEntryRow entry});
@@ -129,8 +130,60 @@ class LibraryRepo {
     }
   }
 
+  /// The reading status of the title behind this listing; null when it is
+  /// not in the library.
+  Stream<ReadingStatus?> watchStatus(String sourceId, String key) {
+    final query =
+        _db.select(_db.sourceEntries).join([
+          innerJoin(
+            _db.libraryEntries,
+            _db.libraryEntries.titleId.equalsExp(_db.sourceEntries.titleId),
+          ),
+        ])..where(
+          _db.sourceEntries.sourceId.equals(sourceId) &
+              _db.sourceEntries.sourceKey.equals(key),
+        );
+    return query.watch().map(
+      (rows) =>
+          rows.isEmpty ? null : rows.first.readTable(_db.libraryEntries).status,
+    );
+  }
+
+  /// Puts the title in one library list, or takes it out with null. The
+  /// bookmark and the reading history are left untouched.
+  Future<void> setStatus(int titleId, ReadingStatus? status) async {
+    final now = DateTime.now();
+    final values = LibraryEntriesCompanion(
+      status: Value(status),
+      statusChangedAt: Value(now),
+      completedAt: Value(status == ReadingStatus.completed ? now : null),
+    );
+    final updated = await (_db.update(
+      _db.libraryEntries,
+    )..where((l) => l.titleId.equals(titleId))).write(values);
+    if (updated == 0) {
+      await _db
+          .into(_db.libraryEntries)
+          .insert(values.copyWith(titleId: Value(titleId)));
+    }
+  }
+
   /// Bookmarked titles, newest first.
-  Stream<List<SavedTitle>> watchBookmarks() {
+  Stream<List<SavedTitle>> watchBookmarks() => _watchSaved(
+    _db.libraryEntries.bookmarked.equals(true),
+    OrderingTerm.desc(_db.libraryEntries.addedAt),
+  );
+
+  /// Titles in one library list, most recently moved there first.
+  Stream<List<SavedTitle>> watchWithStatus(ReadingStatus status) => _watchSaved(
+    _db.libraryEntries.status.equalsValue(status),
+    OrderingTerm.desc(_db.libraryEntries.statusChangedAt),
+  );
+
+  Stream<List<SavedTitle>> _watchSaved(
+    Expression<bool> where,
+    OrderingTerm order,
+  ) {
     final query =
         _db.select(_db.libraryEntries).join([
             innerJoin(
@@ -142,11 +195,8 @@ class LibraryRepo {
               _db.sourceEntries.titleId.equalsExp(_db.titles.id),
             ),
           ])
-          ..where(_db.libraryEntries.bookmarked.equals(true))
-          ..orderBy([
-            OrderingTerm.desc(_db.libraryEntries.addedAt),
-            OrderingTerm.asc(_db.sourceEntries.id),
-          ]);
+          ..where(where)
+          ..orderBy([order, OrderingTerm.asc(_db.sourceEntries.id)]);
 
     return query.watch().map((rows) {
       // One row per title: its first source listing.

@@ -1,6 +1,7 @@
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shelp/data/db/database.dart';
+import 'package:shelp/data/db/tables.dart';
 import 'package:shelp/data/repos/catalog_repo.dart';
 import 'package:shelp/data/repos/library_repo.dart';
 import 'package:shelp/sources/api/exceptions.dart';
@@ -144,6 +145,66 @@ void main() {
       final row = await db.select(db.libraryEntries).getSingle();
       expect(row.status, isNull);
       expect(row.bookmarked, isTrue);
+    });
+
+    test('a title moves between library lists and out again', () async {
+      final id = await repo.ensureTitle('one', 'One', details);
+      expect(await repo.watchStatus('one', 'ashen-crown').first, isNull);
+
+      await repo.setStatus(id, ReadingStatus.reading);
+      expect(
+        await repo.watchStatus('one', 'ashen-crown').first,
+        ReadingStatus.reading,
+      );
+      expect(
+        (await repo.watchWithStatus(ReadingStatus.reading).first)
+            .single
+            .title
+            .name,
+        'Ashen Crown',
+      );
+
+      await repo.setStatus(id, ReadingStatus.onHold);
+      expect(await repo.watchWithStatus(ReadingStatus.reading).first, isEmpty);
+      expect(
+        await repo.watchWithStatus(ReadingStatus.onHold).first,
+        hasLength(1),
+      );
+
+      await repo.setStatus(id, null);
+      expect(await repo.watchStatus('one', 'ashen-crown').first, isNull);
+      expect(await repo.watchWithStatus(ReadingStatus.onHold).first, isEmpty);
+    });
+
+    test('completing records when, and undoing clears it', () async {
+      final id = await repo.ensureTitle('one', 'One', details);
+      await repo.setStatus(id, ReadingStatus.completed);
+      var row = await db.select(db.libraryEntries).getSingle();
+      expect(row.completedAt, isNotNull);
+      expect(
+        await repo.watchWithStatus(ReadingStatus.completed).first,
+        hasLength(1),
+      );
+
+      await repo.setStatus(id, ReadingStatus.reading);
+      row = await db.select(db.libraryEntries).getSingle();
+      expect(row.completedAt, isNull);
+    });
+
+    test('status and bookmark do not disturb each other', () async {
+      final id = await repo.ensureTitle('one', 'One', details);
+      await repo.setBookmarked(id, true);
+      await repo.setStatus(id, ReadingStatus.dropped);
+      await repo.setStatus(id, null);
+      expect(await repo.watchBookmarked('one', 'ashen-crown').first, isTrue);
+
+      await repo.setStatus(id, ReadingStatus.reading);
+      await repo.setBookmarked(id, false);
+      expect(
+        await repo.watchStatus('one', 'ashen-crown').first,
+        ReadingStatus.reading,
+      );
+      expect(await db.select(db.libraryEntries).get(), hasLength(1));
     });
   });
 }
