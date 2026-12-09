@@ -199,14 +199,15 @@ class _SectionRow extends ConsumerWidget {
               final shelf = ref.watch(shelfProvider);
               final items = [
                 for (final item in data.items)
-                  if (kindOf(item.series.type) == shelf) item,
+                  if (shelfFor(ref, item.sourceId, item.series.type) == shelf)
+                    item,
               ];
               if (items.isEmpty) {
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
                   child: Text(
                     shelf == ComicKind.manga
-                        ? 'No manga in this list from the sources you have on.'
+                        ? 'None of the sources you have on publishes manga.'
                         : 'Nothing on this shelf in this list.',
                     style: text.bodyMedium?.copyWith(color: c.muted),
                   ),

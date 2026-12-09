@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/comic_kind.dart';
+import '../../sources/api/registry.dart';
 import '../settings/settings_controller.dart';
 import '../theme/tokens.dart';
 
@@ -28,6 +29,14 @@ class ShelfTabs extends ConsumerWidget {
     );
   }
 }
+
+/// Which shelf a title from [sourceId] with [type] belongs on.
+ComicKind shelfFor(WidgetRef ref, String sourceId, String? type) => shelfOf(
+  sourcePublishesManga:
+      ref.read(sourceRegistryProvider).byId(sourceId)?.info.publishesManga ??
+      false,
+  type: type,
+);
 
 /// The shelf currently chosen.
 final shelfProvider = Provider<ComicKind>(

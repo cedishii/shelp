@@ -10,7 +10,7 @@ Personal project, not for distribution.
 
 ## Status
 
-Version 1.1.0. Discover and search cover Asura Scans, Mgeko, Toonily, Vortex Scans, ManhuaTop, ManhuaPlus and Mist Scans, with manga on its own shelf apart from manhwa and manhua. A chapter can be moved to another site that has the same title, and your place follows. Chapters open in a reader with a scrolling mode and a paged mode; your place is saved while you read, starting a chapter adds the title to Reading, and the title page offers Continue. Titles can be bookmarked, moved between library lists or marked as completed (Archive), and sources can be switched off in Settings.
+Version 1.1.1. Discover and search cover Asura Scans, Mgeko, Toonily, Vortex Scans, ManhuaTop, ManhuaPlus and Mist Scans, with manga on its own shelf apart from manhwa and manhua. A chapter can be moved to another site that has the same title, and your place follows. Chapters open in a reader with a scrolling mode and a paged mode; your place is saved while you read, starting a chapter adds the title to Reading, and the title page offers Continue. Titles can be bookmarked, moved between library lists or marked as completed (Archive), and sources can be switched off in Settings.
 
 ## Stack
 

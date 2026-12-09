@@ -6,7 +6,6 @@ import '../../app/widgets/common.dart';
 import '../../app/widgets/series_widgets.dart';
 import '../../data/repos/library_repo.dart';
 import '../../app/widgets/shelf_tabs.dart';
-import '../../core/comic_kind.dart';
 import '../../sources/api/registry.dart';
 
 /// A list of saved titles as a cover grid, or [empty] when there are none.
@@ -33,7 +32,9 @@ class SavedTitles extends ConsumerWidget {
       data: (all) {
         final saved = [
           for (final s in all)
-            if (kindOf(s.title.type ?? s.entry.type) == shelf) s,
+            if (shelfFor(ref, s.entry.sourceId, s.title.type ?? s.entry.type) ==
+                shelf)
+              s,
         ];
         return saved.isEmpty
             ? empty

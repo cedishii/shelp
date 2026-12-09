@@ -18,8 +18,7 @@ Status: **approved 2026-12-07.**
 ## Shelves: manga apart from manhwa and manhua (built 2026-12-09)
 
 - One switch, "Manhwa & Manhua" or "Manga", at the top of Discover, Search, Library, Bookmarks and Archive. It is app-wide and remembered (`shelf` preference).
-- A title goes on the manga shelf only when its source states the type as manga (`kindOf` in `lib/core/comic_kind.dart`). A missing or unknown type goes with manhwa and manhua, because most sources here publish those. Library titles use the type stored with the title, else the one stored with its listing.
-- Known gap: Mgeko and Madara sites do not state a type in their listings, only on the series page, so their manga show on the manhwa shelf in Discover until opened.
+- A title goes on the manga shelf only when its source is marked as publishing manga (`SourceInfo.publishesManga`) **and** states the type as manga (`shelfOf` in `lib/core/comic_kind.dart`). Scanlation sites label types carelessly: Vortex Scans marks a Korean series "MANGA", and Madara-theme sites often default every title to "Manga". So a label alone is not trusted. No built-in source is marked yet (user, 2026-12-09: none of the added sites carries manga), so the manga shelf is empty until a manga source is added. A missing or unknown type goes with manhwa and manhua, because most sources here publish those. Library titles use the type stored with the title, else the one stored with its listing.
 - Search shows how many results matched on the other shelf, so nothing seems missing.
 
 ## Reading on another site (built 2026-12-09)

@@ -16,6 +16,7 @@ class SourceInfo {
     this.kind = SourceKind.builtin,
     this.sections = const {CatalogSection.latest},
     this.supportsSearch = true,
+    this.publishesManga = false,
   });
 
   /// Stable id, used as the database key. Never shown to the user.
@@ -28,6 +29,12 @@ class SourceInfo {
   /// Sections this source can list. The UI offers only these.
   final Set<CatalogSection> sections;
   final bool supportsSearch;
+
+  /// Whether this source carries Japanese manga. Scanlation sites label
+  /// types carelessly (a Korean series marked "Manga", or "Manga" as the
+  /// template's default), so a source's "manga" is believed only when it is
+  /// known to publish manga. See `shelfOf`.
+  final bool publishesManga;
 }
 
 @immutable

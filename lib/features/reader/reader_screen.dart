@@ -11,6 +11,7 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../../app/settings/settings_controller.dart';
 import '../../app/theme/tokens.dart';
 import '../../app/widgets/series_widgets.dart';
+import '../../app/widgets/shelf_tabs.dart';
 import '../../core/chapter_order.dart';
 import '../../core/comic_kind.dart';
 import '../../data/db/tables.dart';
@@ -237,7 +238,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   @override
   Widget build(BuildContext context) {
-    final kind = kindOf(_details?.type);
+    final kind = shelfFor(ref, widget.sourceId, _details?.type);
     final mode = ref.watch(settingsProvider).readerModeFor(kind);
     final chapter = _chapter;
 

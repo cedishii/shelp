@@ -77,3 +77,4 @@ Newest first. One entry per working session: what changed, what was decided, wha
 - **Mist Scans added**, browser session only. The browser session can now wait for an element a page's script fills in, which its chapter list needs. Its chapter list is untested until the phone.
 - **Smoothness**: covers decoded at drawn size, wide reader pages at screen width, the title page under the reader no longer rebuilds every second, and tabs fade. Details in TECHNICAL.md.
 - 151 tests pass, analyzer clean.
+- Released v1.1.0. User found non-manga on the Manga shelf. Cause: sites' own type labels (Vortex marks a Korean series "MANGA"; Madara sites often default to "Manga"). Fixed: a manga label counts only from a source marked as publishing manga, and none is yet. 153 tests pass.

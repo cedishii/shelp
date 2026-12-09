@@ -6,7 +6,6 @@ import '../../app/widgets/common.dart';
 import '../../app/widgets/series_widgets.dart';
 import '../../data/repos/providers.dart';
 import '../../app/widgets/shelf_tabs.dart';
-import '../../core/comic_kind.dart';
 import '../../sources/api/registry.dart';
 import '../discover/discover_screen.dart';
 import '../sources/source_picker.dart';
@@ -79,7 +78,7 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         final shelf = ref.watch(shelfProvider);
         final items = [
           for (final item in data.items)
-            if (kindOf(item.series.type) == shelf) item,
+            if (shelfFor(ref, item.sourceId, item.series.type) == shelf) item,
         ];
         final elsewhere = data.items.length - items.length;
         if (items.isEmpty) {

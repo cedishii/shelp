@@ -16,6 +16,12 @@ ComicKind kindOf(String? type) {
   return t.contains('manga') ? ComicKind.manga : ComicKind.webtoon;
 }
 
+/// Which shelf a title from a source belongs on. A source that does not
+/// publish manga puts everything with manhwa and manhua, whatever its type
+/// label says.
+ComicKind shelfOf({required bool sourcePublishesManga, String? type}) =>
+    sourcePublishesManga ? kindOf(type) : ComicKind.webtoon;
+
 extension ComicKindLabel on ComicKind {
   String get label => switch (this) {
     ComicKind.webtoon => 'Manhwa & Manhua',
