@@ -144,6 +144,53 @@ void main() {
     await tester.tap(find.text('Mark as completed'));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(OutlinedButton, 'Completed'), findsOneWidget);
+    // Finished, so it waits in Archive only, not in Bookmarks too.
+    expect(find.byTooltip('Bookmark'), findsOneWidget);
+  });
+
+  testWidgets('reaching the newest chapter moves the title to Bookmarks', (
+    tester,
+  ) async {
+    await pumpApp(tester, registry: SourceRegistry([_source()]));
+    await _openTitle(tester);
+    await tester.scrollUntilVisible(find.text('Chapter 2'), 200);
+    await tester.tap(find.text('Chapter 2'));
+    await _wait(tester);
+
+    await tester.drag(
+      find.byType(ScrollablePositionedList),
+      const Offset(0, -5000),
+    );
+    await _wait(tester);
+    expect(
+      find.text('Moved to Bookmarks, where it waits for new chapters.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Back to the title'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Remove bookmark'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Reading'), findsNothing);
+  });
+
+  testWidgets('the chapter list in the reader jumps to another chapter', (
+    tester,
+  ) async {
+    await pumpApp(tester, registry: SourceRegistry([_source()]));
+    await _openTitle(tester);
+    await tester.tap(find.text('Start reading'));
+    await _wait(tester);
+    expect(find.text('Page 1 of 3'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Chapters'));
+    await _wait(tester);
+    expect(find.text('3 chapters'), findsOneWidget);
+
+    await tester.tap(find.text('Chapter 2').last);
+    await _wait(tester);
+    expect(find.text('3 chapters'), findsNothing);
+    expect(find.text('Chapter 2'), findsOneWidget);
+    expect(find.text('Page 1 of 3'), findsOneWidget);
   });
 
   testWidgets('a locked chapter is not opened', (tester) async {

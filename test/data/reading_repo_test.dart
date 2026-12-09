@@ -121,10 +121,43 @@ void main() {
     );
   });
 
-  test('starting to read keeps a bookmark', () async {
+  test('starting to read moves a bookmarked title into Reading', () async {
     await library.setBookmarked(titleId, true);
     await reading.startReading('one', 'ashen-crown');
-    expect(await library.watchBookmarked('one', 'ashen-crown').first, isTrue);
+    expect(await library.watchBookmarked('one', 'ashen-crown').first, isFalse);
+    expect(
+      await library.watchStatus('one', 'ashen-crown').first,
+      ReadingStatus.reading,
+    );
+  });
+
+  test('Reading lists the title read last first', () async {
+    const other = SeriesDetails(
+      key: 'iron-gate',
+      name: 'Iron Gate',
+      url: 'https://one.test/iron-gate',
+    );
+    await library.ensureTitle('one', 'One', other);
+    await reading.startReading('one', 'ashen-crown');
+    await reading.startReading('one', 'iron-gate');
+    // Moved to Reading last, but read earlier than Ashen Crown.
+    await reading.savePosition(
+      sourceId: 'one',
+      seriesKey: 'iron-gate',
+      chapter: _ch1,
+      pageIndex: 0,
+      pageOffset: 0,
+      pageCount: 10,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    await save(_ch1, 2, 0);
+
+    final names = [
+      for (final s
+          in await library.watchWithStatus(ReadingStatus.reading).first)
+        s.title.name,
+    ];
+    expect(names, ['Ashen Crown', 'Iron Gate']);
   });
 
   group('linked sites', () {

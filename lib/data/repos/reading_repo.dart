@@ -67,7 +67,8 @@ class ReadingRepo {
   }
 
   /// Starting to read puts a title in Reading, unless it is already there or
-  /// was completed (re-reading a finished title leaves it in Archive).
+  /// was completed (re-reading a finished title leaves it in Archive). A
+  /// title moved into Reading leaves Bookmarks, which hold what waits.
   Future<void> startReading(String sourceId, String seriesKey) async {
     final entry = await _entry(sourceId, seriesKey);
     if (entry == null) return;
@@ -81,6 +82,7 @@ class ReadingRepo {
     final values = LibraryEntriesCompanion(
       status: const Value(ReadingStatus.reading),
       statusChangedAt: Value(DateTime.now()),
+      bookmarked: const Value(false),
     );
     if (row == null) {
       await _db

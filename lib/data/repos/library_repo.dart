@@ -181,22 +181,50 @@ class LibraryRepo {
     return query.watch().map((rows) => rows.isNotEmpty);
   }
 
-  /// Sets the bookmark flag. Reading status and history are left untouched.
+  /// Sets the bookmark flag.
+  ///
+  /// Bookmarks hold titles saved for later, so bookmarking a title that is in
+  /// Reading takes it out of Reading. On hold, Dropped and Completed stay as
+  /// they are, and the reading history is never touched.
   Future<void> setBookmarked(int titleId, bool bookmarked) async {
-    final updated =
-        await (_db.update(_db.libraryEntries)
-              ..where((l) => l.titleId.equals(titleId)))
-            .write(LibraryEntriesCompanion(bookmarked: Value(bookmarked)));
-    if (updated == 0) {
-      await _db
-          .into(_db.libraryEntries)
-          .insert(
-            LibraryEntriesCompanion.insert(
-              titleId: Value(titleId),
-              bookmarked: Value(bookmarked),
-            ),
-          );
+    await _db.transaction(() async {
+      final row = await (_db.select(
+        _db.libraryEntries,
+      )..where((l) => l.titleId.equals(titleId))).getSingleOrNull();
+      final leavesReading = bookmarked && row?.status == ReadingStatus.reading;
+      final values = LibraryEntriesCompanion(
+        bookmarked: Value(bookmarked),
+        status: leavesReading ? const Value(null) : const Value.absent(),
+        // Bookmarking counts as activity, for the order of the lists.
+        statusChangedAt: bookmarked
+            ? Value(DateTime.now())
+            : const Value.absent(),
+      );
+      if (row == null) {
+        await _db
+            .into(_db.libraryEntries)
+            .insert(values.copyWith(titleId: Value(titleId)));
+      } else {
+        await (_db.update(
+          _db.libraryEntries,
+        )..where((l) => l.titleId.equals(titleId))).write(values);
+      }
+    });
+  }
+
+  /// The user has read the newest chapter there is: the title waits in
+  /// Bookmarks for new chapters instead of sitting in Reading. A completed
+  /// title stays in Archive. Returns whether the title was moved.
+  Future<bool> caughtUp(int titleId) async {
+    final row = await (_db.select(
+      _db.libraryEntries,
+    )..where((l) => l.titleId.equals(titleId))).getSingleOrNull();
+    if (row?.status == ReadingStatus.completed) return false;
+    if (row?.bookmarked == true && row?.status != ReadingStatus.reading) {
+      return false;
     }
+    await setBookmarked(titleId, true);
+    return true;
   }
 
   /// The reading status of the title behind this listing; null when it is
@@ -218,14 +246,23 @@ class LibraryRepo {
     );
   }
 
-  /// Puts the title in one library list, or takes it out with null. The
-  /// bookmark and the reading history are left untouched.
+  /// The title's library list right now; null when it is in none.
+  Future<ReadingStatus?> statusOf(int titleId) async => (await (_db.select(
+    _db.libraryEntries,
+  )..where((l) => l.titleId.equals(titleId))).getSingleOrNull())?.status;
+
+  /// Puts the title in one library list, or takes it out with null.
+  /// Completing a title also takes it out of Bookmarks, since a finished
+  /// title waits for nothing; otherwise the bookmark is left as it is. The
+  /// reading history is never touched.
   Future<void> setStatus(int titleId, ReadingStatus? status) async {
     final now = DateTime.now();
+    final completed = status == ReadingStatus.completed;
     final values = LibraryEntriesCompanion(
       status: Value(status),
       statusChangedAt: Value(now),
-      completedAt: Value(status == ReadingStatus.completed ? now : null),
+      completedAt: Value(completed ? now : null),
+      bookmarked: completed ? const Value(false) : const Value.absent(),
     );
     final updated = await (_db.update(
       _db.libraryEntries,
@@ -237,22 +274,16 @@ class LibraryRepo {
     }
   }
 
-  /// Bookmarked titles, newest first.
-  Stream<List<SavedTitle>> watchBookmarks() => _watchSaved(
-    _db.libraryEntries.bookmarked.equals(true),
-    OrderingTerm.desc(_db.libraryEntries.addedAt),
-  );
+  /// Bookmarked titles, most recently active first.
+  Stream<List<SavedTitle>> watchBookmarks() =>
+      _watchSaved(_db.libraryEntries.bookmarked.equals(true));
 
-  /// Titles in one library list, most recently moved there first.
-  Stream<List<SavedTitle>> watchWithStatus(ReadingStatus status) => _watchSaved(
-    _db.libraryEntries.status.equalsValue(status),
-    OrderingTerm.desc(_db.libraryEntries.statusChangedAt),
-  );
+  /// Titles in one library list, most recently active first: the one read
+  /// last is at the top.
+  Stream<List<SavedTitle>> watchWithStatus(ReadingStatus status) =>
+      _watchSaved(_db.libraryEntries.status.equalsValue(status));
 
-  Stream<List<SavedTitle>> _watchSaved(
-    Expression<bool> where,
-    OrderingTerm order,
-  ) {
+  Stream<List<SavedTitle>> _watchSaved(Expression<bool> where) {
     final query =
         _db.select(_db.libraryEntries).join([
             innerJoin(
@@ -263,21 +294,36 @@ class LibraryRepo {
               _db.sourceEntries,
               _db.sourceEntries.titleId.equalsExp(_db.titles.id),
             ),
+            leftOuterJoin(
+              _db.progress,
+              _db.progress.titleId.equalsExp(_db.titles.id),
+            ),
           ])
           ..where(where)
-          ..orderBy([order, OrderingTerm.asc(_db.sourceEntries.id)]);
+          ..orderBy([OrderingTerm.asc(_db.sourceEntries.id)]);
 
     return query.watch().map((rows) {
       // One row per title: its first source listing.
       final byTitle = <int, SavedTitle>{};
+      final lastActive = <int, DateTime>{};
       for (final row in rows) {
         final title = row.readTable(_db.titles);
-        byTitle.putIfAbsent(
-          title.id,
-          () => (title: title, entry: row.readTable(_db.sourceEntries)),
+        if (byTitle.containsKey(title.id)) continue;
+        byTitle[title.id] = (
+          title: title,
+          entry: row.readTable(_db.sourceEntries),
         );
+        final library = row.readTable(_db.libraryEntries);
+        final read = row.readTableOrNull(_db.progress)?.updatedAt;
+        lastActive[title.id] = [
+          library.addedAt,
+          ?library.statusChangedAt,
+          ?read,
+        ].reduce((a, b) => a.isAfter(b) ? a : b);
       }
-      return byTitle.values.toList();
+      return byTitle.values.toList()..sort(
+        (a, b) => lastActive[b.title.id]!.compareTo(lastActive[a.title.id]!),
+      );
     });
   }
 }

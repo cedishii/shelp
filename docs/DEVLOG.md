@@ -83,3 +83,8 @@ Newest first. One entry per working session: what changed, what was decided, wha
   - Discover header shows the logo (dark-background version in dark mode).
   - Adaptive launcher icon (orange background, white mark, monochrome layer for themed icons), made with flutter_launcher_icons; `tool/make_icon_foreground.dart` cuts the mark out of the app icon.
   - Launch splash is the mark on orange, including the Android 12+ splash.
+- User feedback on 1.2.0: Reading was not ordered by last read; a caught-up, bookmarked title stayed in Reading; no way to change chapter from inside the reader.
+  - Library lists and Bookmarks are ordered by the latest activity (last read, moved, bookmarked or added).
+  - Reading and Bookmarks no longer overlap: finishing the newest readable chapter moves a title to Bookmarks; bookmarking a title in Reading moves it; starting to read moves it back; completing clears the bookmark. Rules in UI-UX.md.
+  - The reader has a Chapters button: a sheet with every chapter, scrolled to the current one, with read and locked marks. The chapter row is shared with the title page (`chapter_row.dart`).
+  - 158 tests pass, analyzer clean.

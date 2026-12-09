@@ -14,6 +14,7 @@ import '../../sources/api/models.dart';
 import '../../sources/api/registry.dart';
 import '../reader/reader_screen.dart';
 import 'other_sites.dart';
+import 'chapter_row.dart';
 
 /// Opens the title page for a catalog item.
 void openTitle(BuildContext context, CatalogItem item) {
@@ -50,7 +51,13 @@ class TitleScreen extends ConsumerWidget {
       if (loaded == null) return;
       final repo = ref.read(libraryRepoProvider);
       final id = await repo.ensureTitle(sourceId, sourceName, loaded);
+      final wasReading = await repo.statusOf(id) == ReadingStatus.reading;
       await repo.setBookmarked(id, !bookmarked);
+      if (!bookmarked && wasReading && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Moved from Reading to Bookmarks')),
+        );
+      }
     }
 
     return Scaffold(
@@ -334,7 +341,7 @@ class _Body extends ConsumerWidget {
           padding: side,
           sliver: SliverList.builder(
             itemCount: rows.length,
-            itemBuilder: (_, i) => _ChapterRow(
+            itemBuilder: (_, i) => ChapterRow(
               chapter: rows[i],
               read: readKeys.contains(readKeyOf(rows[i])),
               current: identical(rows[i], current),
@@ -354,76 +361,6 @@ class _Body extends ConsumerWidget {
 
   static String _capitalize(String s) =>
       s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
-}
-
-class _ChapterRow extends StatelessWidget {
-  const _ChapterRow({
-    required this.chapter,
-    this.read = false,
-    this.current = false,
-    this.onTap,
-  });
-
-  final ChapterInfo chapter;
-  final bool read;
-
-  /// The chapter the user stopped in.
-  final bool current;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = ShelpColors.of(context);
-    final text = Theme.of(context).textTheme;
-    final date = chapter.uploadedAt?.toLocal();
-    final faded = read && !current;
-    return InkWell(
-      onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: kTouchTarget),
-        decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: c.line)),
-        ),
-        padding: const EdgeInsets.symmetric(vertical: Gap.s),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                chapter.numberText,
-                style: text.labelLarge?.copyWith(
-                  color: current ? c.accent : (faded ? c.muted : null),
-                ),
-              ),
-            ),
-            if (date != null)
-              Text(
-                '${date.year}-${_two(date.month)}-${_two(date.day)}',
-                style: text.bodySmall?.copyWith(color: c.muted),
-              ),
-            if (chapter.locked) ...[
-              const SizedBox(width: Gap.s),
-              Icon(
-                Icons.lock_outline,
-                size: 18,
-                color: c.muted,
-                semanticLabel: 'Locked',
-              ),
-            ] else if (read) ...[
-              const SizedBox(width: Gap.s),
-              Icon(
-                Icons.check,
-                size: 18,
-                color: c.muted,
-                semanticLabel: 'Read',
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  static String _two(int n) => n.toString().padLeft(2, '0');
 }
 
 /// Why the full chapter list is missing, and the way forward.

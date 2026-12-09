@@ -139,12 +139,46 @@ void main() {
       expect(await repo.watchBookmarks().first, isEmpty);
     });
 
-    test('bookmarking leaves the reading status alone', () async {
+    test('bookmarking a title in Reading moves it to Bookmarks', () async {
       final id = await repo.ensureTitle('one', 'One', details);
+      await repo.setStatus(id, ReadingStatus.reading);
       await repo.setBookmarked(id, true);
       final row = await db.select(db.libraryEntries).getSingle();
       expect(row.status, isNull);
       expect(row.bookmarked, isTrue);
+      expect(await repo.watchWithStatus(ReadingStatus.reading).first, isEmpty);
+    });
+
+    test('bookmarking keeps On hold, Dropped and Completed', () async {
+      final id = await repo.ensureTitle('one', 'One', details);
+      for (final status in [
+        ReadingStatus.onHold,
+        ReadingStatus.dropped,
+        ReadingStatus.completed,
+      ]) {
+        await repo.setStatus(id, status);
+        await repo.setBookmarked(id, true);
+        expect(await repo.watchStatus('one', 'ashen-crown').first, status);
+        await repo.setBookmarked(id, false);
+      }
+    });
+
+    test('caught up: Reading moves to Bookmarks, Completed stays', () async {
+      final id = await repo.ensureTitle('one', 'One', details);
+      await repo.setStatus(id, ReadingStatus.reading);
+      expect(await repo.caughtUp(id), isTrue);
+      expect(await repo.watchStatus('one', 'ashen-crown').first, isNull);
+      expect(await repo.watchBookmarked('one', 'ashen-crown').first, isTrue);
+      expect(await repo.caughtUp(id), isFalse, reason: 'already waiting');
+
+      await repo.setStatus(id, ReadingStatus.completed);
+      await repo.setBookmarked(id, false);
+      expect(await repo.caughtUp(id), isFalse);
+      expect(
+        await repo.watchStatus('one', 'ashen-crown').first,
+        ReadingStatus.completed,
+      );
+      expect(await repo.watchBookmarked('one', 'ashen-crown').first, isFalse);
     });
 
     test('a title moves between library lists and out again', () async {

@@ -21,6 +21,7 @@ import '../../data/repos/reading_repo.dart';
 import '../../sources/api/exceptions.dart';
 import '../../sources/api/models.dart';
 import '../../sources/api/registry.dart';
+import '../title/chapter_row.dart';
 import '../title/other_sites.dart';
 
 /// The address of a chapter in the reader.
@@ -78,6 +79,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   double _offset = 0;
   int _pageCount = 0;
   bool _markedRead = false;
+
+  /// Reaching the end of the newest chapter moved the title to Bookmarks.
+  bool _movedToBookmarks = false;
 
   Timer? _saveTimer;
   ({int page, double offset})? _unsaved;
@@ -177,7 +181,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       if (chapter != null) {
         _reading.setRead(widget.sourceId, widget.seriesKey, chapter);
       }
+      _checkCaughtUp();
     }
+  }
+
+  /// At the end of the newest chapter that can be read, the title leaves
+  /// Reading and waits in Bookmarks for new chapters.
+  Future<void> _checkCaughtUp() async {
+    final next = _around.next;
+    final id = _titleId;
+    if (id == null || (next != null && !next.locked)) return;
+    final moved = await _library.caughtUp(id).catchError((_) => false);
+    if (moved && mounted) setState(() => _movedToBookmarks = true);
   }
 
   void _save() {
@@ -208,6 +223,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     context.pushReplacement(
       readerPath(widget.sourceId, widget.seriesKey, chapter.key),
     );
+  }
+
+  /// Every chapter of the title, to jump to any of them.
+  Future<void> _showChapters() async {
+    final chapters = ref.read(chaptersProvider(_title)).value;
+    final current = _chapter;
+    if (chapters == null || current == null) return;
+    final picked = await showModalBottomSheet<ChapterInfo>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) =>
+          _ChapterSheet(title: _title, chapters: chapters, current: current),
+    );
+    if (picked != null && mounted && picked.key != current.key) _open(picked);
   }
 
   Future<void> _verify(ChallengeRequired challenge, VoidCallback retry) async {
@@ -271,6 +300,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
             onNext: _open,
             onComplete: _complete,
             onBack: () => context.pop(),
+            movedToBookmarks: _movedToBookmarks,
           );
           final start = _page.clamp(0, list.length - 1);
           return GestureDetector(
@@ -340,6 +370,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     ],
                   ),
                 ),
+                if (chapter != null)
+                  IconButton(
+                    tooltip: 'Chapters',
+                    icon: const Icon(Icons.format_list_numbered),
+                    onPressed: _showChapters,
+                  ),
                 if (_details != null && chapter != null)
                   IconButton(
                     tooltip: 'Read on another site',
@@ -703,8 +739,10 @@ class _EndCard extends StatelessWidget {
     required this.onNext,
     required this.onComplete,
     required this.onBack,
+    this.movedToBookmarks = false,
   });
 
+  final bool movedToBookmarks;
   final ChapterInfo chapter;
   final ChapterInfo? next;
   final void Function(ChapterInfo) onNext;
@@ -735,6 +773,14 @@ class _EndCard extends StatelessWidget {
             textAlign: TextAlign.center,
             style: text.bodyMedium?.copyWith(color: Colors.white70),
           ),
+          if (movedToBookmarks) ...[
+            const SizedBox(height: Gap.xs),
+            Text(
+              'Moved to Bookmarks, where it waits for new chapters.',
+              textAlign: TextAlign.center,
+              style: text.bodyMedium?.copyWith(color: Colors.white70),
+            ),
+          ],
           const SizedBox(height: Gap.xl),
           if (next != null && !next.locked)
             FilledButton(
@@ -753,6 +799,60 @@ class _EndCard extends StatelessWidget {
               child: const Text('Back to the title'),
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// The title's chapters over the reader, scrolled to the one being read.
+class _ChapterSheet extends ConsumerWidget {
+  const _ChapterSheet({
+    required this.title,
+    required this.chapters,
+    required this.current,
+  });
+
+  final TitleRef title;
+  final List<ChapterInfo> chapters;
+  final ChapterInfo current;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final readKeys =
+        ref.watch(readKeysProvider(title)).value ?? const <String>{};
+    final index = chapters.indexWhere((c) => c.key == current.key);
+    return SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.7,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.s),
+            child: Text(
+              '${chapters.length} chapters',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+          ),
+          Expanded(
+            child: ScrollablePositionedList.builder(
+              itemCount: chapters.length,
+              // The current chapter shows a little below the top.
+              initialScrollIndex: index < 0 ? 0 : index,
+              initialAlignment: index > 2 ? 0.3 : 0,
+              padding: const EdgeInsets.fromLTRB(Gap.xl, 0, Gap.xl, Gap.xl),
+              itemBuilder: (context, i) {
+                final chapter = chapters[i];
+                return ChapterRow(
+                  key: ValueKey(chapter.key),
+                  chapter: chapter,
+                  read: readKeys.contains(readKeyOf(chapter)),
+                  current: chapter.key == current.key,
+                  onTap: () => Navigator.of(context).pop(chapter),
+                );
+              },
+            ),
+          ),
         ],
       ),
     );

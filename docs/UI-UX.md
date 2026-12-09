@@ -21,9 +21,16 @@ Bottom navigation, four tabs:
 | Tab | Contents |
 |---|---|
 | **Discover** | Continue Reading row, then sections (Trending, Popular, Latest Updates, Recently Added). One **Sources** button at the top shows the current selection and opens the source picker. Search across the selected sources |
-| **Library** | Titles being read. Segments: Reading · On hold · Dropped. Each card: cover, title, last read chapter, latest available chapter, progress bar, last update, source badge |
-| **Bookmarks** | Titles saved for later. Manual only |
+| **Library** | Titles being read. Segments: Reading · On hold · Dropped, each with the title read most recently first. Each card: cover, title, last read chapter, latest available chapter, progress bar, last update, source badge |
+| **Bookmarks** | Titles saved for later or waiting for new chapters, most recently active first |
 | **Archive** | Completed titles with last chapter, completion date and source. Actions: reopen, move back to Reading, remove |
+
+How titles move between the lists (user's request, 2026-12-09):
+
+- Starting a chapter puts the title in Reading and takes it out of Bookmarks (a completed title stays in Archive).
+- Finishing the newest chapter that can be read moves the title from Reading to Bookmarks, where it waits for new chapters; the end card says so.
+- Bookmarking a title that is in Reading moves it to Bookmarks. On hold, Dropped and Completed keep their list.
+- Marking a title completed puts it in Archive and takes it out of Bookmarks.
 
 The top bar carries three buttons: a general search (across the selected sources), Profile (reading stats, backup and restore) and Settings. The source manager opens from the source picker and from Settings; it holds the priority order, primary stars, enable switches and "Add a site by URL".
 
