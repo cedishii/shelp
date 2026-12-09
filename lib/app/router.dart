@@ -7,8 +7,10 @@ import '../features/bookmarks/bookmarks_screen.dart';
 import '../features/discover/discover_screen.dart';
 import '../features/library/library_screen.dart';
 import '../features/profile/profile_screen.dart';
+import '../features/reader/reader_screen.dart';
 import '../features/search/search_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/sources/sources_screen.dart';
 import '../features/title/title_screen.dart';
 import '../features/verify/verify_screen.dart';
 import '../sources/api/models.dart';
@@ -41,6 +43,16 @@ final routerProvider = Provider<GoRouter>((ref) {
         ),
       ),
       GoRoute(
+        path: '/read/:sourceId/:key/:chapter',
+        builder: (_, state) => ReaderScreen(
+          // A new reader for each chapter, so nothing carries over.
+          key: ValueKey(state.uri.toString()),
+          sourceId: state.pathParameters['sourceId']!,
+          seriesKey: state.pathParameters['key']!,
+          chapterKey: state.pathParameters['chapter']!,
+        ),
+      ),
+      GoRoute(
         path: '/verify',
         builder: (_, state) {
           final args = state.extra! as ({String url, String sourceName});
@@ -50,6 +62,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/search', builder: (_, _) => const SearchScreen()),
       GoRoute(path: '/profile', builder: (_, _) => const ProfileScreen()),
       GoRoute(path: '/settings', builder: (_, _) => const SettingsScreen()),
+      GoRoute(path: '/sources', builder: (_, _) => const SourcesScreen()),
     ],
   );
 });

@@ -27,6 +27,7 @@ class FakeSource implements Source {
     this.failure,
     this.chapterList = const [],
     this.chapterFailure,
+    this.pageList = const [],
   }) : info = SourceInfo(
          id: id,
          name: name,
@@ -48,6 +49,9 @@ class FakeSource implements Source {
 
   /// When set, asking for the chapter list fails with it.
   SourceException? chapterFailure;
+
+  /// The pages every chapter of this source has.
+  final List<PageImage> pageList;
 
   int browseCalls = 0;
 
@@ -103,7 +107,7 @@ class FakeSource implements Source {
 
   @override
   Future<List<PageImage>> pages(String seriesKey, String chapterKey) async =>
-      const [];
+      pageList;
 }
 
 void main() {
@@ -124,9 +128,9 @@ void main() {
     );
   });
 
-  test('the built-in registry holds Asura and Mgeko', () {
+  test('the built-in registry holds every built-in source once', () {
     final registry = SourceRegistry(builtInSources(_NoHttp(), _NoBrowser()));
-    expect(registry.all.map((s) => s.info.id), ['asura', 'mgeko']);
+    expect(registry.all.map((s) => s.info.id), ['asura', 'mgeko', 'toonily']);
   });
 
   test('filter label describes the selection', () {

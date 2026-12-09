@@ -2,26 +2,25 @@
 
 Status: **approved 2026-12-07.**
 
-## Reader
+## Reader (built 2026-12-09)
 
-- **Modes:** vertical continuous scroll (default for manhwa), and paged horizontal with left-to-right or right-to-left direction. Mode is remembered per title, with a global default.
-- **Layout without jumps:** each page reserves space from its known aspect ratio (stored after first load, estimated before), so images arriving late do not move the scroll position.
-- **Decode size:** images are decoded at screen width, not full resolution. This is the main memory saving for high-resolution strips.
-- **Very tall strips:** a single image taller than the device texture limit is split into tiles at decode time.
-- **Preloading:** the next few pages are fetched ahead; when the user passes about 70% of a chapter, the next chapter's page list and first pages are fetched.
-- **Disk cache:** chapter images are cached with a size cap and oldest-first eviction. Covers use a separate, longer-lived cache.
-- **Failure handling:** each page has its own retry; one failed image does not block the chapter.
+- **Two modes**, switched from the reader's top bar or Settings and remembered: scrolling (one strip, pages under each other) and pages (one per screen, swiped, pinch to zoom; a long strip scrolls inside its page).
+- **Scrolling mode** uses `scrollable_positioned_list`, because it can open at a given page and reports which page is under the top of the screen. Two screens of pages beyond the visible area are kept built, so images are fetched before they are reached.
+- **Images** come through `cached_network_image` (disk cache), with the headers the source asks for. A page that fails shows a retry button and does not stop the chapter.
+- **Layout before loading:** when the source states image sizes (Asura does), each page reserves its exact height, so nothing jumps and resuming is exact. Without sizes (Mgeko, Madara sites) a page takes a placeholder height until it loads.
+- **Very tall images** are drawn as one image. The engine scales an image down if it exceeds what the device can draw, so the worst case is softness, not a crash. Slicing is the fallback if the phone shows that.
+- **End of chapter:** a card with Next chapter; on the newest available chapter, Mark as completed and Back to the title. A locked next chapter is named, never opened.
+- The screen stays on and system bars are hidden while reading. Tapping shows or hides the controls.
+- Each chapter is its own reader screen; moving to another chapter replaces it.
+- **Planned earlier, not built yet:** right-to-left paging, a mode remembered per title, fetching the next chapter ahead of time, a size cap on the image cache, zoom in scrolling mode, and switching source inside the reader (milestone 4).
 
-## Progress saving
+## Progress saving (built 2026-12-09)
 
-Position is written to `progress`:
-
-- about every 2 seconds while the position is changing (debounced),
-- on every chapter change,
-- when the app goes to the background (`paused`/`inactive` lifecycle),
-- when the reader closes.
-
-Because of the periodic write, a crash or Android killing the app loses at most a couple of seconds. A chapter counts as read when the user reaches its end (or passes 95%). Starting a title with no status sets it to Reading automatically.
+- The position is the page under the top of the screen plus how far into that page (0 to 1).
+- It is written about once a second while it changes, and at once when the app is put away or the reader closes.
+- Opening a chapter stores the title and moves it to Reading, unless it is already Reading or Completed.
+- Reaching the end card marks the chapter read. Read state is keyed by chapter number (`n:12.5`), so it will carry across sources; chapters without a number are keyed by their source key.
+- Resuming opens the saved page; with known image sizes, at the saved offset.
 
 ## Background update checks
 

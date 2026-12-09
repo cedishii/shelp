@@ -10,7 +10,7 @@ Personal project, not for distribution.
 
 ## Status
 
-Version 0.3.0. Discover lists trending, popular and latest titles from Asura Scans and Mgeko, search works across both, and title pages show details and the full chapter list. A title can be bookmarked, added to a library list (Reading, On hold, Dropped) or marked as completed, which moves it to Archive. Reading is not built yet; the reader is the next step.
+Version 1.0.0. Discover and search cover Asura Scans, Mgeko and Toonily. Chapters open in a reader with a scrolling mode and a paged mode; your place is saved while you read, starting a chapter adds the title to Reading, and the title page offers Continue. Titles can be bookmarked, moved between library lists or marked as completed (Archive), and sources can be switched off in Settings.
 
 ## Stack
 

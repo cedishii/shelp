@@ -29,7 +29,8 @@ class DiscoverScreen extends ConsumerWidget {
     final selected = ref.watch(sourceFilterProvider);
 
     // Only sections that at least one selected source can provide.
-    final offered = registry.all
+    final offered = ref
+        .watch(activeSourcesProvider)
         .where((s) => selected.isEmpty || selected.contains(s.info.id))
         .expand((s) => s.info.sections)
         .toSet();
@@ -103,7 +104,7 @@ class DiscoverScreen extends ConsumerWidget {
               ? const EmptyPanel(
                   icon: Icons.explore_outlined,
                   title: 'Nothing to discover yet',
-                  message: 'Titles appear here once a source is installed and selected.',
+                  message: 'Titles appear here once a source is switched on. Check Settings, then Sources.',
                 )
               : RefreshIndicator(
                   onRefresh: refresh,

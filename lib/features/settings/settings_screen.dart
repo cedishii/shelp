@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/settings/settings_controller.dart';
 import '../../app/theme/tokens.dart';
@@ -69,6 +70,29 @@ class SettingsScreen extends ConsumerWidget {
                 ),
               ],
             ),
+          ),
+          const SizedBox(height: Gap.xxl),
+          Text('Reader', style: text.titleMedium),
+          const SizedBox(height: Gap.m),
+          SegmentedButton<ReaderMode>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(
+                value: ReaderMode.vertical,
+                label: Text('Scrolling'),
+              ),
+              ButtonSegment(value: ReaderMode.paged, label: Text('Pages')),
+            ],
+            selected: {settings.readerMode},
+            onSelectionChanged: (set) => controller.setReaderMode(set.first),
+          ),
+          const SizedBox(height: Gap.xxl),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text('Sources', style: text.titleMedium),
+            subtitle: const Text('Switch sources on or off'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => context.push('/sources'),
           ),
         ],
       ),

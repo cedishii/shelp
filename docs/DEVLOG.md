@@ -53,4 +53,11 @@ Newest first. One entry per working session: what changed, what was decided, wha
 - Titles from Asura and Mgeko are separate entries for now; linking the same series across sources is still milestone 4.
 - Fixed: the verification-page check also matched ordinary pages that load a script from the same protection; it now looks for what only a verification page has.
 - 96 tests pass, analyzer clean. Version 0.3.0. The new parts have not been run on a phone.
-- **Next:** milestone 2 (reader and progress).
+- Released v0.3.0. User asked for six more sites, for sources to be removable, and for the reader, to go out as version 1.0.
+- **Reader built (milestone 2)**: scrolling and paged modes, page preloading, position saved about once a second and on leaving, resume, automatic move to Reading, Continue button and read marks on the title page, end-of-chapter card. Details in TECHNICAL.md.
+- Decided: tall strips are drawn as one image for now instead of slices (reasoning in TECHNICAL.md). To be judged on the phone.
+- **Sources screen** in Settings: each source has a switch; a source that is off leaves Discover and search, and its saved titles stay.
+- **Madara template engine** added, with **Toonily** as its first site. Toonily answers the app's plain connection with a verification page, so it is read through the browser session.
+- The other five sites were checked and are not added yet; what each needs is in SOURCES.md. comix.to remains not added, for the reason recorded earlier.
+- 128 tests pass, analyzer clean. Version 1.0.0. The reader, the Sources screen and Toonily have **not** been run on a phone.
+- **Next:** phone test of the reader; then hand-written sources for Vortex Scans, DivaScans and ManhuaTop.

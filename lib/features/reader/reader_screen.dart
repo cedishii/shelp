@@ -1,0 +1,778 @@
+import 'dart:async';
+
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+
+import '../../app/settings/settings_controller.dart';
+import '../../app/theme/tokens.dart';
+import '../../app/widgets/series_widgets.dart';
+import '../../core/chapter_order.dart';
+import '../../data/db/tables.dart';
+import '../../data/repos/library_repo.dart';
+import '../../data/repos/providers.dart';
+import '../../data/repos/reading_repo.dart';
+import '../../sources/api/exceptions.dart';
+import '../../sources/api/models.dart';
+import '../../sources/api/registry.dart';
+
+/// The address of a chapter in the reader.
+String readerPath(String sourceId, String seriesKey, String chapterKey) =>
+    '/read/$sourceId/${Uri.encodeComponent(seriesKey)}/${Uri.encodeComponent(chapterKey)}';
+
+/// How often the position is written while it keeps changing.
+const _saveEvery = Duration(seconds: 1);
+
+/// Reads one chapter. The position is saved about once a second while the
+/// user moves, and again when the app is put away or the reader is closed.
+class ReaderScreen extends ConsumerStatefulWidget {
+  const ReaderScreen({
+    super.key,
+    required this.sourceId,
+    required this.seriesKey,
+    required this.chapterKey,
+  });
+
+  final String sourceId;
+  final String seriesKey;
+  final String chapterKey;
+
+  @override
+  ConsumerState<ReaderScreen> createState() => _ReaderScreenState();
+}
+
+class _ReaderScreenState extends ConsumerState<ReaderScreen>
+    with WidgetsBindingObserver {
+  late final ReadingRepo _reading = ref.read(readingRepoProvider);
+  late final LibraryRepo _library = ref.read(libraryRepoProvider);
+
+  TitleRef get _title => (sourceId: widget.sourceId, key: widget.seriesKey);
+  ChapterRef get _chapterRef => (
+    sourceId: widget.sourceId,
+    seriesKey: widget.seriesKey,
+    chapterKey: widget.chapterKey,
+  );
+
+  // Set once the title and chapter list are known.
+  Object? _setupError;
+  SeriesDetails? _details;
+  ChapterInfo? _chapter;
+  ChapterNeighbours _around = (previous: null, next: null);
+  int _startPage = 0;
+  double _startOffset = 0;
+  int? _titleId;
+
+  bool _controls = true;
+
+  /// The current page, for the page counter. Changed outside the frame's
+  /// layout, since the list reports positions while it is being laid out.
+  final _pageShown = ValueNotifier<int>(0);
+  int _page = 0;
+  double _offset = 0;
+  int _pageCount = 0;
+  bool _markedRead = false;
+
+  Timer? _saveTimer;
+  ({int page, double offset})? _unsaved;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    // Keeps the screen on while reading. Not available in tests.
+    WakelockPlus.enable().catchError((_) {});
+    _setUp();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _saveTimer?.cancel();
+    _save();
+    _pageShown.dispose();
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    WakelockPlus.disable().catchError((_) {});
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Leaving the app must not lose the last second of reading.
+    if (state != AppLifecycleState.resumed) _save();
+  }
+
+  Future<void> _setUp() async {
+    setState(() => _setupError = null);
+    try {
+      final details = await ref.read(titleDetailsProvider(_title).future);
+      final chapters = await ref.read(chaptersProvider(_title).future);
+      final chapter = chapters
+          .where((c) => c.key == widget.chapterKey)
+          .firstOrNull;
+      if (chapter == null) {
+        throw SourceNotFound(widget.sourceId, 'Chapter ${widget.chapterKey}');
+      }
+      if (chapter.locked) throw ChapterLocked(widget.sourceId);
+
+      final sourceName =
+          ref.read(sourceRegistryProvider).byId(widget.sourceId)?.info.name ??
+          widget.sourceId;
+      final titleId = await _library.ensureTitle(
+        widget.sourceId,
+        sourceName,
+        details,
+      );
+      // Starting a chapter puts the title in Reading.
+      await _reading.startReading(widget.sourceId, widget.seriesKey);
+      final position = await _reading.position(
+        widget.sourceId,
+        widget.seriesKey,
+      );
+      if (!mounted) return;
+      setState(() {
+        _details = details;
+        _chapter = chapter;
+        _titleId = titleId;
+        _around = neighboursOf(chapters, chapter.key);
+        // Resume inside this chapter only if this is where the user stopped.
+        if (position != null && position.chapterKey == chapter.key) {
+          _startPage = position.pageIndex;
+          _startOffset = position.pageOffset;
+          _page = _startPage;
+          _offset = _startOffset;
+          _pageShown.value = _page;
+        }
+      });
+    } catch (error) {
+      if (mounted) setState(() => _setupError = error);
+    }
+  }
+
+  // --- progress ------------------------------------------------------------
+
+  /// Called by the page views whenever the position changes.
+  void _moved(int page, double offset, {required bool atEnd}) {
+    _page = page;
+    _offset = offset;
+    if (_pageShown.value != page) {
+      scheduleMicrotask(() {
+        if (mounted) _pageShown.value = page;
+      });
+    }
+    _unsaved = (page: page, offset: offset);
+    _saveTimer ??= Timer(_saveEvery, _save);
+    if (atEnd && !_markedRead) {
+      _markedRead = true;
+      final chapter = _chapter;
+      if (chapter != null) {
+        _reading.setRead(widget.sourceId, widget.seriesKey, chapter);
+      }
+    }
+  }
+
+  void _save() {
+    _saveTimer?.cancel();
+    _saveTimer = null;
+    final unsaved = _unsaved;
+    final chapter = _chapter;
+    if (unsaved == null || chapter == null) return;
+    _unsaved = null;
+    _reading
+        .savePosition(
+          sourceId: widget.sourceId,
+          seriesKey: widget.seriesKey,
+          chapter: chapter,
+          pageIndex: unsaved.page,
+          pageOffset: unsaved.offset,
+          pageCount: _pageCount,
+        )
+        // The last save can race the app shutting its database; losing that
+        // one write is better than crashing on the way out.
+        .catchError((_) {});
+  }
+
+  // --- navigation ----------------------------------------------------------
+
+  void _open(ChapterInfo chapter) {
+    _save();
+    context.pushReplacement(
+      readerPath(widget.sourceId, widget.seriesKey, chapter.key),
+    );
+  }
+
+  Future<void> _verify(ChallengeRequired challenge, VoidCallback retry) async {
+    final name =
+        ref.read(sourceRegistryProvider).byId(widget.sourceId)?.info.name ??
+        widget.sourceId;
+    await context.push(
+      '/verify',
+      extra: (url: challenge.url, sourceName: name),
+    );
+    retry();
+  }
+
+  Future<void> _complete() async {
+    final id = _titleId;
+    if (id == null) return;
+    await _library.setStatus(id, ReadingStatus.completed);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Marked as completed. It is in Archive now'),
+      ),
+    );
+    context.pop();
+  }
+
+  // --- build ---------------------------------------------------------------
+
+  @override
+  Widget build(BuildContext context) {
+    final mode = ref.watch(settingsProvider).readerMode;
+    final chapter = _chapter;
+
+    Widget body;
+    if (_setupError != null) {
+      body = _Failure(
+        error: _setupError!,
+        onRetry: () {
+          ref.invalidate(chaptersProvider(_title));
+          _setUp();
+        },
+        onVerify: _verify,
+      );
+    } else if (chapter == null) {
+      body = const Center(child: CircularProgressIndicator());
+    } else {
+      final pages = ref.watch(chapterPagesProvider(_chapterRef));
+      body = pages.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (error, _) => _Failure(
+          error: error,
+          onRetry: () => ref.invalidate(chapterPagesProvider(_chapterRef)),
+          onVerify: _verify,
+        ),
+        data: (list) {
+          _pageCount = list.length;
+          final end = _EndCard(
+            chapter: chapter,
+            next: _around.next,
+            onNext: _open,
+            onComplete: _complete,
+            onBack: () => context.pop(),
+          );
+          final start = _page.clamp(0, list.length - 1);
+          return GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _controls = !_controls),
+            // Each mode is its own widget, so switching starts the other one
+            // on the page the user is at.
+            child: mode == ReaderMode.vertical
+                ? _VerticalPages(
+                    key: const ValueKey('vertical'),
+                    pages: list,
+                    end: end,
+                    startPage: start,
+                    startOffset: _offset,
+                    onMoved: _moved,
+                  )
+                : _PagedPages(
+                    key: const ValueKey('paged'),
+                    pages: list,
+                    end: end,
+                    startPage: start,
+                    onMoved: _moved,
+                  ),
+          );
+        },
+      );
+    }
+
+    return Scaffold(
+      // The reader is dark in both themes, like a page in a dark room.
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          Positioned.fill(child: body),
+          _Bar(
+            visible: _controls || chapter == null || _setupError != null,
+            top: true,
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'Back',
+                  icon: const Icon(Icons.arrow_back),
+                  onPressed: () => context.pop(),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        chapter?.numberText ?? 'Chapter',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(color: Colors.white),
+                      ),
+                      if (_details != null)
+                        Text(
+                          _details!.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: Colors.white70),
+                        ),
+                    ],
+                  ),
+                ),
+                IconButton(
+                  tooltip: mode == ReaderMode.vertical
+                      ? 'Switch to pages'
+                      : 'Switch to scrolling',
+                  icon: Icon(
+                    mode == ReaderMode.vertical
+                        ? Icons.auto_stories_outlined
+                        : Icons.swap_vert,
+                  ),
+                  onPressed: () => ref
+                      .read(settingsProvider.notifier)
+                      .setReaderMode(
+                        mode == ReaderMode.vertical
+                            ? ReaderMode.paged
+                            : ReaderMode.vertical,
+                      ),
+                ),
+              ],
+            ),
+          ),
+          if (chapter != null && _setupError == null)
+            _Bar(
+              visible: _controls,
+              top: false,
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Previous chapter',
+                    icon: const Icon(Icons.skip_previous),
+                    onPressed: _around.previous == null
+                        ? null
+                        : () => _open(_around.previous!),
+                  ),
+                  Expanded(
+                    child: ValueListenableBuilder(
+                      valueListenable: _pageShown,
+                      builder: (context, page, _) => Text(
+                        _pageCount == 0
+                            ? ''
+                            : 'Page ${(page + 1).clamp(1, _pageCount)} of $_pageCount',
+                        textAlign: TextAlign.center,
+                        style: Theme.of(context).textTheme.bodyMedium
+                            ?.copyWith(color: Colors.white),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Next chapter',
+                    icon: const Icon(Icons.skip_next),
+                    onPressed: _around.next == null || _around.next!.locked
+                        ? null
+                        : () => _open(_around.next!),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A translucent bar over the page, at the top or bottom edge.
+class _Bar extends StatelessWidget {
+  const _Bar({required this.visible, required this.top, required this.child});
+
+  final bool visible;
+  final bool top;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Positioned(
+      left: 0,
+      right: 0,
+      top: top ? 0 : null,
+      bottom: top ? null : 0,
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: AnimatedOpacity(
+          opacity: visible ? 1 : 0,
+          duration: const Duration(milliseconds: 150),
+          child: Material(
+            color: Colors.black.withValues(alpha: 0.82),
+            child: SafeArea(
+              top: top,
+              bottom: !top,
+              child: IconTheme(
+                data: const IconThemeData(color: Colors.white),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: Gap.xs),
+                    child: child,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One long strip: the pages one under another, then the end card.
+class _VerticalPages extends StatefulWidget {
+  const _VerticalPages({
+    super.key,
+    required this.pages,
+    required this.end,
+    required this.startPage,
+    required this.startOffset,
+    required this.onMoved,
+  });
+
+  final List<PageImage> pages;
+  final Widget end;
+  final int startPage;
+  final double startOffset;
+  final void Function(int page, double offset, {required bool atEnd}) onMoved;
+
+  @override
+  State<_VerticalPages> createState() => _VerticalPagesState();
+}
+
+class _VerticalPagesState extends State<_VerticalPages> {
+  final _positions = ItemPositionsListener.create();
+
+  @override
+  void initState() {
+    super.initState();
+    _positions.itemPositions.addListener(_report);
+  }
+
+  @override
+  void dispose() {
+    _positions.itemPositions.removeListener(_report);
+    super.dispose();
+  }
+
+  void _report() {
+    final visible = _positions.itemPositions.value;
+    if (visible.isEmpty) return;
+    // The page under the top edge of the screen is the current one.
+    final onScreen = visible.where((p) => p.itemTrailingEdge > 0).toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    if (onScreen.isEmpty) return;
+    final top = onScreen.first;
+    final height = top.itemTrailingEdge - top.itemLeadingEdge;
+    final offset = height <= 0
+        ? 0.0
+        : (-top.itemLeadingEdge / height).clamp(0.0, 1.0);
+    final last = widget.pages.length;
+    final atEnd = visible.any((p) => p.index == last);
+    widget.onMoved(
+      top.index.clamp(0, last - 1),
+      top.index >= last ? 1.0 : offset,
+      atEnd: atEnd,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        // To resume part-way down a page its height must be known before it
+        // loads, which it is when the source states the image size.
+        final page = widget.pages[widget.startPage];
+        var alignment = 0.0;
+        if (page.width != null && page.height != null && page.width! > 0) {
+          final height = box.maxWidth * page.height! / page.width!;
+          alignment = -(widget.startOffset * height) / box.maxHeight;
+        }
+        return ScrollablePositionedList.builder(
+          itemCount: widget.pages.length + 1,
+          initialScrollIndex: widget.startPage,
+          initialAlignment: alignment,
+          itemPositionsListener: _positions,
+          // Pages are fetched before they scroll into view.
+          minCacheExtent: box.maxHeight * 2,
+          padding: EdgeInsets.zero,
+          itemBuilder: (context, index) => index == widget.pages.length
+              ? widget.end
+              : _PageView(page: widget.pages[index], number: index + 1),
+        );
+      },
+    );
+  }
+}
+
+/// One page per screen, swiped sideways. The end card is the last screen.
+class _PagedPages extends StatefulWidget {
+  const _PagedPages({
+    super.key,
+    required this.pages,
+    required this.end,
+    required this.startPage,
+    required this.onMoved,
+  });
+
+  final List<PageImage> pages;
+  final Widget end;
+  final int startPage;
+  final void Function(int page, double offset, {required bool atEnd}) onMoved;
+
+  @override
+  State<_PagedPages> createState() => _PagedPagesState();
+}
+
+class _PagedPagesState extends State<_PagedPages> {
+  late final _controller = PageController(initialPage: widget.startPage);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final last = widget.pages.length;
+    return PageView.builder(
+      controller: _controller,
+      itemCount: last + 1,
+      // The next page is fetched while the current one is read.
+      allowImplicitScrolling: true,
+      onPageChanged: (index) => widget.onMoved(
+        index.clamp(0, last - 1),
+        index >= last ? 1.0 : 0.0,
+        atEnd: index >= last,
+      ),
+      itemBuilder: (context, index) {
+        if (index == last) return Center(child: widget.end);
+        final page = widget.pages[index];
+        final tall =
+            page.width != null &&
+            page.height != null &&
+            page.height! > page.width! * 2.5;
+        // A long strip cannot fit a screen; it scrolls inside its page.
+        return tall
+            ? SingleChildScrollView(
+                child: _PageView(page: page, number: index + 1),
+              )
+            : InteractiveViewer(
+                maxScale: 4,
+                child: Center(
+                  child: _PageView(page: page, number: index + 1),
+                ),
+              );
+      },
+    );
+  }
+}
+
+/// One page image at full width, with a spinner while it loads and a retry
+/// button if it fails.
+class _PageView extends StatefulWidget {
+  const _PageView({required this.page, required this.number});
+
+  final PageImage page;
+  final int number;
+
+  @override
+  State<_PageView> createState() => _PageViewState();
+}
+
+class _PageViewState extends State<_PageView> {
+  int _attempt = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final page = widget.page;
+    final sized = page.width != null && page.height != null && page.height! > 0;
+
+    Widget waiting(Widget child) =>
+        sized ? child : SizedBox(height: 420, child: Center(child: child));
+
+    final image = CachedNetworkImage(
+      key: ValueKey(_attempt),
+      imageUrl: page.url,
+      httpHeaders: page.headers,
+      width: double.infinity,
+      fit: BoxFit.fitWidth,
+      fadeInDuration: const Duration(milliseconds: 120),
+      placeholder: (_, _) => waiting(
+        const Center(
+          child: SizedBox(
+            width: 24,
+            height: 24,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+        ),
+      ),
+      errorWidget: (_, _, _) => waiting(
+        Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Page ${widget.number} did not load',
+                style: const TextStyle(color: Colors.white70),
+              ),
+              const SizedBox(height: Gap.s),
+              OutlinedButton(
+                onPressed: () async {
+                  await CachedNetworkImage.evictFromCache(page.url);
+                  if (mounted) setState(() => _attempt++);
+                },
+                child: const Text('Try again'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    return Semantics(
+      label: 'Page ${widget.number}',
+      child: sized
+          ? AspectRatio(aspectRatio: page.width! / page.height!, child: image)
+          : image,
+    );
+  }
+}
+
+/// Shown after the last page: on to the next chapter, or done.
+class _EndCard extends StatelessWidget {
+  const _EndCard({
+    required this.chapter,
+    required this.next,
+    required this.onNext,
+    required this.onComplete,
+    required this.onBack,
+  });
+
+  final ChapterInfo chapter;
+  final ChapterInfo? next;
+  final void Function(ChapterInfo) onNext;
+  final VoidCallback onComplete;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final next = this.next;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Gap.xl, 48, Gap.xl, 96),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            'End of ${chapter.numberText}',
+            textAlign: TextAlign.center,
+            style: text.titleLarge?.copyWith(color: Colors.white),
+          ),
+          const SizedBox(height: Gap.s),
+          Text(
+            next == null
+                ? 'You are caught up. This is the newest chapter here.'
+                : next.locked
+                ? '${next.numberText} is locked on this source.'
+                : 'Next: ${next.numberText}',
+            textAlign: TextAlign.center,
+            style: text.bodyMedium?.copyWith(color: Colors.white70),
+          ),
+          const SizedBox(height: Gap.xl),
+          if (next != null && !next.locked)
+            FilledButton(
+              onPressed: () => onNext(next),
+              child: const Text('Next chapter'),
+            )
+          else ...[
+            FilledButton.tonalIcon(
+              onPressed: onComplete,
+              icon: const Icon(Icons.check),
+              label: const Text('Mark as completed'),
+            ),
+            const SizedBox(height: Gap.s),
+            TextButton(
+              onPressed: onBack,
+              child: const Text('Back to the title'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Why the chapter cannot be shown, and the way forward.
+class _Failure extends StatelessWidget {
+  const _Failure({
+    required this.error,
+    required this.onRetry,
+    required this.onVerify,
+  });
+
+  final Object error;
+  final VoidCallback onRetry;
+  final void Function(ChallengeRequired, VoidCallback retry) onVerify;
+
+  @override
+  Widget build(BuildContext context) {
+    final error = this.error;
+    final text = Theme.of(context).textTheme;
+    final (title, message) = switch (error) {
+      ChapterLocked() => (
+        'This chapter is locked',
+        'It is paid or in early access on this source, so shelp does not open it.',
+      ),
+      _ => (describeFailure(error).title, describeFailure(error).message),
+    };
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(Gap.xxl),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: text.titleLarge?.copyWith(color: Colors.white),
+            ),
+            const SizedBox(height: Gap.s),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: text.bodyMedium?.copyWith(color: Colors.white70),
+            ),
+            const SizedBox(height: Gap.xl),
+            if (error is ChallengeRequired)
+              FilledButton(
+                onPressed: () => onVerify(error, onRetry),
+                child: const Text('Open verification'),
+              )
+            else if (error is! ChapterLocked)
+              FilledButton(onPressed: onRetry, child: const Text('Try again')),
+          ],
+        ),
+      ),
+    );
+  }
+}

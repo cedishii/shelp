@@ -1,6 +1,8 @@
-// Live check of the Mgeko source. Run by hand when the source looks broken:
+// Live check of a source that reads over plain HTTP. Run by hand when the
+// source looks broken:
 //
-//   dart run tool/mgeko_check.dart
+//   dart run tool/source_check.dart mgeko
+//   dart run tool/source_check.dart toonily
 //
 // It makes a handful of polite requests to the real site and reports which
 // parts still parse. It is not part of `flutter test`.
@@ -9,10 +11,23 @@ import 'dart:io';
 import 'package:shelp/data/net/source_http.dart';
 import 'package:shelp/sources/api/exceptions.dart';
 import 'package:shelp/sources/api/models.dart';
+import 'package:shelp/sources/api/source.dart';
+import 'package:shelp/sources/madara/madara_source.dart';
 import 'package:shelp/sources/mgeko/mgeko_source.dart';
 
-Future<void> main() async {
-  final source = MgekoSource(DioSourceHttp());
+Future<void> main(List<String> args) async {
+  final http = DioSourceHttp();
+  final sources = <String, Source>{
+    'mgeko': MgekoSource(http),
+    'toonily': MadaraSource(toonily, http),
+  };
+  final source = sources[args.firstOrNull];
+  if (source == null) {
+    stderr.writeln(
+      'usage: dart run tool/source_check.dart <${sources.keys.join('|')}>',
+    );
+    exit(64);
+  }
   var failed = false;
 
   Future<void> step(String name, Future<String> Function() run) async {
@@ -47,11 +62,13 @@ Future<void> main() async {
     return '${page.items.length} titles';
   });
 
-  await step('search', () async {
-    final page = await source.search('the');
-    final authors = page.items.where((s) => s.author != null).length;
-    return '${page.items.length} titles, $authors with an author';
-  });
+  if (source.info.supportsSearch) {
+    await step('search', () async {
+      final page = await source.search('the');
+      final authors = page.items.where((s) => s.author != null).length;
+      return '${page.items.length} titles, $authors with an author';
+    });
+  }
 
   if (key != null) {
     await step('details', () async {

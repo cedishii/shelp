@@ -7,19 +7,31 @@ import 'package:shared_preferences/shared_preferences.dart';
 const double kMinTextScale = 0.85;
 const double kMaxTextScale = 1.30;
 
+/// How the reader lays a chapter out.
+enum ReaderMode { vertical, paged }
+
 /// App-wide appearance settings.
 @immutable
 class AppSettings {
-  const AppSettings({this.themeMode = ThemeMode.dark, this.textScale = 1.0});
+  const AppSettings({
+    this.themeMode = ThemeMode.dark,
+    this.textScale = 1.0,
+    this.readerMode = ReaderMode.vertical,
+  });
 
   final ThemeMode themeMode;
   final double textScale;
+  final ReaderMode readerMode;
 
-  AppSettings copyWith({ThemeMode? themeMode, double? textScale}) =>
-      AppSettings(
-        themeMode: themeMode ?? this.themeMode,
-        textScale: textScale ?? this.textScale,
-      );
+  AppSettings copyWith({
+    ThemeMode? themeMode,
+    double? textScale,
+    ReaderMode? readerMode,
+  }) => AppSettings(
+    themeMode: themeMode ?? this.themeMode,
+    textScale: textScale ?? this.textScale,
+    readerMode: readerMode ?? this.readerMode,
+  );
 }
 
 /// Overridden in `main` with the loaded instance.
@@ -34,6 +46,7 @@ final settingsProvider = NotifierProvider<SettingsController, AppSettings>(
 class SettingsController extends Notifier<AppSettings> {
   static const _themeKey = 'theme_mode';
   static const _scaleKey = 'text_scale';
+  static const _readerKey = 'reader_mode';
 
   SharedPreferences get _prefs => ref.read(sharedPrefsProvider);
 
@@ -44,6 +57,9 @@ class SettingsController extends Notifier<AppSettings> {
     return AppSettings(
       themeMode: mode ?? ThemeMode.dark,
       textScale: scale.clamp(kMinTextScale, kMaxTextScale),
+      readerMode:
+          ReaderMode.values.asNameMap()[_prefs.getString(_readerKey)] ??
+          ReaderMode.vertical,
     );
   }
 
@@ -56,5 +72,10 @@ class SettingsController extends Notifier<AppSettings> {
     final clamped = scale.clamp(kMinTextScale, kMaxTextScale);
     state = state.copyWith(textScale: clamped);
     _prefs.setDouble(_scaleKey, clamped);
+  }
+
+  void setReaderMode(ReaderMode mode) {
+    state = state.copyWith(readerMode: mode);
+    _prefs.setString(_readerKey, mode.name);
   }
 }

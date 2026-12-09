@@ -161,4 +161,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No sources are installed yet.'), findsOneWidget);
   });
+
+  testWidgets('a source can be switched off and on again in Settings', (
+    tester,
+  ) async {
+    final registry = SourceRegistry([
+      FakeSource('alpha', 'Alpha Scans'),
+      FakeSource('beta', 'Beta Comics'),
+    ]);
+    final prefs = await pumpApp(tester, registry: registry);
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Sources'), 200);
+    await tester.tap(find.text('Sources'));
+    await tester.pumpAndSettle();
+    expect(find.text('alpha.test'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(SwitchListTile, 'Beta Comics'));
+    await tester.pumpAndSettle();
+    expect(prefs.getStringList('hidden_sources'), ['beta']);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('All sources'));
+    await tester.pumpAndSettle();
+    expect(find.text('Alpha Scans'), findsOneWidget);
+    expect(find.text('Beta Comics'), findsNothing);
+  });
+
+  testWidgets('a source switched off earlier stays out of Discover', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      stored: {
+        'hidden_sources': ['alpha'],
+      },
+      registry: SourceRegistry([FakeSource('alpha', 'Alpha Scans')]),
+    );
+    expect(find.text('Nothing to discover yet'), findsOneWidget);
+  });
 }

@@ -2,9 +2,46 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/theme/tokens.dart';
+import '../../app/settings/settings_controller.dart';
 import '../../sources/api/registry.dart';
+import '../../sources/api/source.dart';
 
 /// Which sources Discover shows. An empty set means all sources.
+/// Sources the user has switched off. They stay installed, and titles saved
+/// from them still open, but they are left out of Discover and search.
+final hiddenSourcesProvider = NotifierProvider<HiddenSources, Set<String>>(
+  HiddenSources.new,
+);
+
+class HiddenSources extends Notifier<Set<String>> {
+  static const _key = 'hidden_sources';
+
+  @override
+  Set<String> build() =>
+      (ref.read(sharedPrefsProvider).getStringList(_key) ?? const []).toSet();
+
+  void setHidden(String id, bool hidden) {
+    final next = {...state};
+    hidden ? next.add(id) : next.remove(id);
+    state = next;
+    ref.read(sharedPrefsProvider).setStringList(_key, next.toList()..sort());
+    // A source that is switched off cannot stay picked in the filter.
+    if (hidden && ref.read(sourceFilterProvider).contains(id)) {
+      ref.read(sourceFilterProvider.notifier).toggle(id);
+    }
+  }
+}
+
+/// The sources that are switched on, in registry order.
+final activeSourcesProvider = Provider<List<Source>>((ref) {
+  final hidden = ref.watch(hiddenSourcesProvider);
+  return ref
+      .watch(sourceRegistryProvider)
+      .all
+      .where((s) => !hidden.contains(s.info.id))
+      .toList();
+});
+
 final sourceFilterProvider = NotifierProvider<SourceFilter, Set<String>>(
   SourceFilter.new,
 );
@@ -61,7 +98,8 @@ class _SourcePickerSheetState extends ConsumerState<SourcePickerSheet> {
     final filter = ref.read(sourceFilterProvider.notifier);
 
     final q = _query.trim().toLowerCase();
-    final matches = registry.all
+    final matches = ref
+        .watch(activeSourcesProvider)
         .where((s) => q.isEmpty || s.info.name.toLowerCase().contains(q))
         .toList();
 

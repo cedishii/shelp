@@ -8,6 +8,7 @@ import '../db/database.dart';
 import '../db/tables.dart';
 import 'catalog_repo.dart';
 import 'library_repo.dart';
+import 'reading_repo.dart';
 
 final catalogRepoProvider = Provider<CatalogRepo>(
   (ref) => CatalogRepo(
@@ -51,9 +52,9 @@ Future<SectionResult> _merge(
   bool Function(SourceInfo info) accepts,
   Future<Paged<SeriesSummary>> Function(SourceInfo info) fetch,
 ) async {
-  final registry = ref.watch(sourceRegistryProvider);
   final selected = ref.watch(sourceFilterProvider);
-  final sources = registry.all
+  final sources = ref
+      .watch(activeSourcesProvider)
       .map((s) => s.info)
       .where((i) => (selected.isEmpty || selected.contains(i.id)) && accepts(i))
       .toList();
@@ -149,3 +150,36 @@ final libraryListProvider =
     StreamProvider.family<List<SavedTitle>, ReadingStatus>(
       (ref, status) => ref.watch(libraryRepoProvider).watchWithStatus(status),
     );
+
+final readingRepoProvider = Provider<ReadingRepo>(
+  (ref) => ReadingRepo(ref.watch(databaseProvider)),
+);
+
+/// Identifies one chapter of one listing.
+typedef ChapterRef = ({String sourceId, String seriesKey, String chapterKey});
+
+/// The page images of a chapter.
+final chapterPagesProvider = FutureProvider.family<List<PageImage>, ChapterRef>(
+  (ref, chapter) async {
+    final source = ref.watch(sourceRegistryProvider).byId(chapter.sourceId);
+    if (source == null) {
+      throw SourceNotFound(chapter.sourceId, 'Unknown source');
+    }
+    return source.pages(chapter.seriesKey, chapter.chapterKey);
+  },
+  retry: _noRetry,
+);
+
+/// Where the user stopped in a title; null when it has not been started.
+final readingPositionProvider =
+    StreamProvider.family<ReadingPosition?, TitleRef>(
+      (ref, title) => ref
+          .watch(readingRepoProvider)
+          .watchPosition(title.sourceId, title.key),
+    );
+
+/// The read keys of the chapters finished in a title.
+final readKeysProvider = StreamProvider.family<Set<String>, TitleRef>(
+  (ref, title) =>
+      ref.watch(readingRepoProvider).watchReadKeys(title.sourceId, title.key),
+);

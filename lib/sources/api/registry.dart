@@ -4,6 +4,7 @@ import '../../data/net/source_browser.dart';
 import '../../data/net/source_http.dart';
 import '../../data/net/webview_source_browser.dart';
 import '../asura/asura_source.dart';
+import '../madara/madara_source.dart';
 import '../mgeko/mgeko_source.dart';
 import 'source.dart';
 
@@ -35,6 +36,7 @@ class SourceRegistry {
 List<Source> builtInSources(SourceHttp http, SourceBrowser browser) => [
   AsuraSource(http, browser: browser),
   MgekoSource(http),
+  MadaraSource(toonily, http, browser: browser),
 ];
 
 final sourceHttpProvider = Provider<SourceHttp>((ref) => DioSourceHttp());

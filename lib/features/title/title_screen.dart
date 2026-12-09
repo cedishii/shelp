@@ -6,10 +6,13 @@ import '../../app/theme/tokens.dart';
 import '../../app/widgets/common.dart';
 import '../../app/widgets/series_widgets.dart';
 import '../../data/db/tables.dart';
+import '../../core/chapter_order.dart';
 import '../../data/repos/providers.dart';
+import '../../data/repos/reading_repo.dart';
 import '../../sources/api/exceptions.dart';
 import '../../sources/api/models.dart';
 import '../../sources/api/registry.dart';
+import '../reader/reader_screen.dart';
 
 /// Opens the title page for a catalog item.
 void openTitle(BuildContext context, CatalogItem item) {
@@ -127,6 +130,29 @@ class _Body extends ConsumerWidget {
     final failure = chapters != null && chapters.hasError
         ? chapters.error
         : null;
+    final readKeys =
+        ref.watch(readKeysProvider(title)).value ?? const <String>{};
+    final position = ref.watch(readingPositionProvider(title)).value;
+
+    void open(ChapterInfo chapter) {
+      if (chapter.locked) {
+        ScaffoldMessenger.of(context)
+          ..hideCurrentSnackBar()
+          ..showSnackBar(
+            const SnackBar(
+              content: Text('This chapter is locked on the source.'),
+            ),
+          );
+        return;
+      }
+      context.push(readerPath(title.sourceId, title.key, chapter.key));
+    }
+
+    // Continue where the user stopped, or start at the first chapter.
+    final current = position == null
+        ? null
+        : all.where((c) => c.key == position.chapterKey).firstOrNull;
+    final first = inReadingOrder(all).where((c) => !c.locked).firstOrNull;
 
     final header = <Widget>[
       Row(
@@ -162,6 +188,21 @@ class _Body extends ConsumerWidget {
       ),
       if (d != null) ...[
         const SizedBox(height: Gap.l),
+        if (current != null || first != null) ...[
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed: () => open(current ?? first!),
+              icon: const Icon(Icons.play_arrow),
+              label: Text(
+                current != null
+                    ? 'Continue ${current.numberText}'
+                    : 'Start reading',
+              ),
+            ),
+          ),
+          const SizedBox(height: Gap.s),
+        ],
         _LibraryActions(title: title, sourceName: sourceName, details: d),
       ],
       if (loading)
@@ -250,12 +291,6 @@ class _Body extends ConsumerWidget {
               : null,
           onRetry: () => ref.invalidate(chaptersProvider(title)),
         ),
-      if (d != null) ...[
-        const SizedBox(height: Gap.xl),
-        _Notice(
-          'Chapters cannot be opened yet. The reader arrives in the next update.',
-        ),
-      ],
     ];
 
     const side = EdgeInsets.symmetric(horizontal: Gap.xl);
@@ -269,7 +304,14 @@ class _Body extends ConsumerWidget {
           padding: side,
           sliver: SliverList.builder(
             itemCount: rows.length,
-            itemBuilder: (_, i) => _ChapterRow(chapter: rows[i]),
+            itemBuilder: (_, i) => _ChapterRow(
+              chapter: rows[i],
+              read: readKeys.contains(readKeyOf(rows[i])),
+              current: rows[i].key == position?.chapterKey,
+              // The newest few shown while the list loads cannot be opened
+              // until the list is here.
+              onTap: all.isEmpty ? null : () => open(rows[i]),
+            ),
           ),
         ),
         SliverPadding(
@@ -285,77 +327,73 @@ class _Body extends ConsumerWidget {
 }
 
 class _ChapterRow extends StatelessWidget {
-  const _ChapterRow({required this.chapter});
+  const _ChapterRow({
+    required this.chapter,
+    this.read = false,
+    this.current = false,
+    this.onTap,
+  });
 
   final ChapterInfo chapter;
+  final bool read;
+
+  /// The chapter the user stopped in.
+  final bool current;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final c = ShelpColors.of(context);
     final text = Theme.of(context).textTheme;
     final date = chapter.uploadedAt?.toLocal();
-    return Container(
-      constraints: const BoxConstraints(minHeight: kTouchTarget),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: c.line)),
-      ),
-      padding: const EdgeInsets.symmetric(vertical: Gap.s),
-      child: Row(
-        children: [
-          Expanded(child: Text(chapter.numberText, style: text.labelLarge)),
-          if (date != null)
-            Text(
-              '${date.year}-${_two(date.month)}-${_two(date.day)}',
-              style: text.bodySmall?.copyWith(color: c.muted),
+    final faded = read && !current;
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: kTouchTarget),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: c.line)),
+        ),
+        padding: const EdgeInsets.symmetric(vertical: Gap.s),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                chapter.numberText,
+                style: text.labelLarge?.copyWith(
+                  color: current ? c.accent : (faded ? c.muted : null),
+                ),
+              ),
             ),
-          if (chapter.locked) ...[
-            const SizedBox(width: Gap.s),
-            Icon(
-              Icons.lock_outline,
-              size: 18,
-              color: c.muted,
-              semanticLabel: 'Locked',
-            ),
+            if (date != null)
+              Text(
+                '${date.year}-${_two(date.month)}-${_two(date.day)}',
+                style: text.bodySmall?.copyWith(color: c.muted),
+              ),
+            if (chapter.locked) ...[
+              const SizedBox(width: Gap.s),
+              Icon(
+                Icons.lock_outline,
+                size: 18,
+                color: c.muted,
+                semanticLabel: 'Locked',
+              ),
+            ] else if (read) ...[
+              const SizedBox(width: Gap.s),
+              Icon(
+                Icons.check,
+                size: 18,
+                color: c.muted,
+                semanticLabel: 'Read',
+              ),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }
 
   static String _two(int n) => n.toString().padLeft(2, '0');
-}
-
-/// A quiet information card.
-class _Notice extends StatelessWidget {
-  const _Notice(this.message);
-
-  final String message;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = ShelpColors.of(context);
-    return Container(
-      padding: const EdgeInsets.all(Gap.l),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(Radii.card),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(Icons.info_outline, color: c.accent, size: 20),
-          const SizedBox(width: Gap.m),
-          Expanded(
-            child: Text(
-              message,
-              style: Theme.of(context).textTheme.bodyMedium
-                  ?.copyWith(color: c.muted),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// Why the full chapter list is missing, and the way forward.

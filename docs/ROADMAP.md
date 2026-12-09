@@ -7,10 +7,10 @@ Status: **approved 2026-12-07.** Each milestone ends with something usable on th
 | 0 | Foundation (**done 2026-12-07**) | Flutter scaffold, design tokens for dark and light themes, text size setting, core components, four-tab shell with empty states, Drift schema v1, `Source` interface and registry, test setup. Approved visual mock |
 | 1a | Asura listings + Discover (**done 2026-12-07**) | Asura source in HTTP mode (trending, popular, latest, search, details), catalog cache, Discover with sections and source filter, search, title page, working bookmarks |
 | 1b | Verification + chapters (**done 2026-12-08, confirmed on the phone 2026-12-09**) | In-app browser session and verification screen, full chapter list on the title page, chapter pages for Asura (used by the reader in milestone 2). The browser part can only be confirmed on the phone |
-| 2 | Reader + progress | Vertical and paged reader, preloading and caching, continuous progress saving, automatic Reading status, Continue Reading, resume at exact position |
+| 2 | Reader + progress (**built 2026-12-09, version 1.0.0; needs a phone test**) | Vertical and paged reader, preloading and caching, continuous progress saving, automatic Reading status, Continue Reading, resume at exact position |
 | 3 | Library (**status part done 2026-12-09, ahead of the reader**) | Done: library button and Mark as completed on the title page, Library segments, Archive. Left for after the reader: read/unread marking, progress on cards, Continue Reading |
 | 4 | Multi-source | Second source (Mgeko, **source itself done 2026-12-09**; its titles are separate from Asura's until linking is built), title linking, chapter sheet with source filter, source switching in the reader, source manager |
-| 5 | Updates and polish | Background update checks, new-chapter badges, database export/import, offline downloads |
+| 5 | Updates and polish | (Done early, 2026-12-09: sources can be switched on and off in Settings.)  Background update checks, new-chapter badges, database export/import, offline downloads |
 
 ## Decisions (2026-12-07)
 

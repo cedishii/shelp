@@ -110,7 +110,7 @@ Decisions that follow from this:
 - **So the series page is never needed.** `chapters()` opens one chapter page and reads `chapterList`: the newest free chapter named in the listing, else chapter 1, else chapter 0. The list is kept in memory, and reading any chapter refreshes it for free.
 - **Chapter key** is the chapter number as the site writes it in the address (`116`, `39.5`). Decimal addresses are assumed, not yet seen.
 - **Locked chapters.** A chapter is locked when the list marks it premium, or the listing shows it still in early access. `pages()` refuses a chapter known to be locked without making a request, and also refuses when the page itself reports `isLocked`. Dates for the newest chapters come from the listing.
-- **Images** are requested with the site as referer, as a browser would. Sizes are passed to the reader so it can lay pages out before they load. Pages are very tall strips: 15,000 to 16,400 px in the samples, which is more than a phone can draw as one image, so the reader has to draw them in slices (milestone 2).
+- **Images** are requested with the site as referer, as a browser would. Sizes are passed to the reader so it can lay pages out before they load. Pages are very tall strips: 15,000 to 16,400 px in the samples. The reader draws each as one image (see TECHNICAL.md); slicing is the fallback if that proves blurry or heavy on the phone.
 - Background update checks can use the latest listing only.
 - Check a saved chapter page against the parser with `dart run tool/asura_samples.dart <slug> <file>`.
 
@@ -147,6 +147,39 @@ Decisions:
 - **Dates** are written like `Dec. 6, 2026, 7:55 a.m.`, without a time zone, and are kept as written.
 - No chapters are locked on this site. Page sizes are not stated.
 - Live check: `dart run tool/mgeko_check.dart`.
+
+## Madara template engine and Toonily (built 2026-12-09)
+
+`MadaraSource` is the first template engine: one implementation for every site built on the Madara WordPress theme. A site is a `MadaraSite` record (id, name, address, listing folder, series folder, whether search may be used). Adding another Madara site is one record, once its pages have been checked.
+
+| Page | Address | What is read |
+|---|---|---|
+| Listings | `/<list>/?m_orderby=trending|views|latest|new-manga`, `/<list>/page/N/` | `.page-item-detail`: link, name, cover, newest chapter and its date |
+| Search | `/?s=<words>&post_type=wp-manga` | `.c-tabs-item__content` |
+| Series | `/<series>/<slug>/` | heading, facts rows (other names, writers, artists, genres, status, type), summary, and the chapter list `li.wp-manga-chapter` |
+| Chapter | `/<series>/<slug>/<chapter>/` | `.reading-content img` |
+
+- Chapters marked `premium-block` are locked. Dates are read as "Mar 6, 26" or "March 6, 2026"; relative dates are left empty.
+- Sites that load the chapter list with a separate request are reported as not covered yet.
+- **HTTP first, browser when asked.** If plain HTTP gets a verification page, the engine switches to the browser session for that site and stays there.
+
+**Toonily** (`toonily.com`): listing folder `webtoons`, series folder `serie`. Its `robots.txt` disallows the search pages, so search is off for it. The app's plain connection is given a verification page, so in practice Toonily is read through the browser session. Parsing was checked against copies of its pages (18 titles per listing, 145 chapters, 10 pages); it has **not** been run on a phone.
+
+## Other sites asked about (checked 2026-12-09, not added yet)
+
+Each is its own design, so each needs its own source and its own study. None is on a shared template.
+
+| Site | What was found | What it needs |
+|---|---|---|
+| vortexscans.org | Server-rendered, loads over HTTP; `robots.txt` disallows `/api/` | A hand-written source from its HTML |
+| divascans.org | Next.js, loads over HTTP; comics and novels; has a store, so some chapters are probably paid; `/api/` disallowed | A hand-written source; locked chapters must be recognised |
+| manhuatop.org | Next.js, loads over HTTP; `/api/` disallowed except `/api/reader` | A hand-written source |
+| comick.dev | Describes itself as a tracker; `/api/` disallowed | To be checked whether it hosts chapters at all |
+| mistscans.org | Every page, including `robots.txt`, answers with a verification page | Browser session only; needs saved copies of its pages to study, like Asura did |
+
+## Tracker links (noted 2026-12-09)
+
+comix.to shows links to AniList, MyAnimeList, MangaUpdates and MangaBaka for each series. None of the sources added so far publishes these. When a source does, the ids are a strong signal that two listings are the same series, and will be stored for title matching (milestone 4) and shown on the title page.
 
 ## comix.to (studied 2026-12-09, not added)
 
