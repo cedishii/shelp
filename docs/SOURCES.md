@@ -165,21 +165,71 @@ Decisions:
 
 **Toonily** (`toonily.com`): listing folder `webtoons`, series folder `serie`. Its `robots.txt` disallows the search pages, so search is off for it. The app's plain connection is given a verification page, so in practice Toonily is read through the browser session. Parsing was checked against copies of its pages (18 titles per listing, 145 chapters, 10 pages); it has **not** been run on a phone.
 
-## Other sites asked about (checked 2026-12-09, not added yet)
+## Vortex Scans and ManhuaTop (built 2026-12-09)
 
-Each is its own design, so each needs its own source and its own study. None is on a shared template.
+Both load over plain HTTP. Each site's `robots.txt` closes its `/api/` to automated clients, so none of them is read through its API. Everything comes from the ordinary pages a browser receives. `lib/sources/common/embedded_data.dart` reads the data that framework-rendered pages embed for their own scripts (Next.js flight chunks, JavaScript object literals).
 
-| Site | What was found | What it needs |
+**Vortex Scans** (`vortexscans.org`, id `vortex`)
+
+| Page | Address | What is read |
 |---|---|---|
-| vortexscans.org | Server-rendered, loads over HTTP; `robots.txt` disallows `/api/` | A hand-written source from its HTML |
-| divascans.org | Next.js, loads over HTTP; comics and novels; has a store, so some chapters are probably paid; `/api/` disallowed | A hand-written source; locked chapters must be recognised |
-| manhuatop.org | Next.js, loads over HTTP; `/api/` disallowed except `/api/reader` | A hand-written source |
-| comick.dev | Describes itself as a tracker; `/api/` disallowed | To be checked whether it hosts chapters at all |
-| mistscans.org | Every page, including `robots.txt`, answers with a verification page | Browser session only; needs saved copies of its pages to study, like Asura did |
+| Listings | `/series?page=N` (latest), `?sortBy=popular` | `initialPosts` objects: slug, title, cover, type, status, newest chapter. Novels are skipped. |
+| Search | `/series?searchTerm=<words>&page=N` | same |
+| Series | `/series/<slug>` | the post object (title, description, other names, artist, type, status) and the `initialChapters` array (number, title, date, `isLocked`, `isPermanentlyLocked`) |
+| Chapter | `/series/<slug>/<chapter-slug>` | page objects `{url, order, width, height}` |
+
+Coin chapters are locked. Checked live: 36 titles per page, 322 chapters on a long series, 84 sized pages. The series data also carries MangaUpdates and MangaBaka ids, for tracker links later. Genres are not read yet.
+
+**ManhuaTop** (`manhuatop.org`, id `manhuatop`)
+
+| Page | Address | What is read |
+|---|---|---|
+| Listings | `/series/?sort=trending-week|views|latest_update`, `/series/page/N/?sort=…` | `li.manga-card-main` (skipping the `route-loading-card` placeholders): link, name, cover, type, newest chapter |
+| Search | `/search/<words>/?page=N` | same |
+| Series | `/manhua/<slug>/` | `h1#manga-title`, `.alternative-title`, `.status-badge`, the facts list (author, artist, type, genre), `.rich-content.synopsis` |
+| Chapters | `/manhua/<slug>/?tab=chapters&chapter_page=N` | `article.chapter-item`, 50 per page, followed until there is no next page |
+| Chapter | `/manhua/<slug>/<chapter>/` | `figure.reader-image img` |
+
+The site's reader sends no Referer for images, so shelp sends none either. Checked live: 24 titles per page, 103 pages in a chapter.
+
+## Mist Scans (built 2026-12-09, from saved pages)
+
+Every page of `mistscans.org` answers plain requests with a verification page (HTTP 403), so the source reads only through the browser session, where the user completes the check once. It was written from pages the user saved in a browser (listing, series, two chapters).
+
+| Page | Address | What is read |
+|---|---|---|
+| Listing | `/recently-updated?page=N` | `article.ru-card`: name and link (`.ru-title a`), cover (`img[data-src]`), newest chapter (`.ru-row[data-ch-label]`) |
+| Series | `/<slug>` | the `Book` entry of the page's structured data (name, description, author, genres, cover) and the Status and Type facts |
+| Chapters | `/<slug>` again, read once `#chapters-list` holds chapter links | links `/<slug>-chapter-<n>`; locked when `data-ch-locked="1"` or the row is marked paid |
+| Chapter | `/<slug>-chapter-<n>` | `script#chapter-offline-data`: `pages` (image list), `locked`, `coins` |
+
+- The chapter list is filled in by the site's own script after the page loads. `SourceBrowser.getPage` therefore has a `waitFor` option: the page is read once an element matching a CSS selector appears, or after 10 seconds. The site's script does the loading, as in any browser.
+- Search is off: its results are drawn by script and have not been studied. "Read on another site" reaches it by its series address instead.
+- Listing, details and pages were checked against the saved copies. **The chapter list could not be**, because a saved page holds the list's placeholder, not the list. It is first seen working, or not, on the phone.
+
+## Sites found through MangaUpdates (checked 2026-12-09)
+
+MangaUpdates' public API lists scanlation groups with their websites. Searching it by common words in group names gave 99 group websites outside MangaDex and social media. Each home page was fetched once to see what it is built on:
+
+- **Madara** (the engine Toonily uses): asmotoon.com, gdscans.com, gourmetsupremacy.com (verification), hunlightcomics.com, lovesjane.gt.tc, madarascans.net, mangasushi.org, manhuanext.com, manhuaplus.com.
+  - **ManhuaPlus added** as a `MadaraSite` record. Live check passed on every part: 12 titles per listing, search, 248 chapters, pages.
+  - manhuanext.com, gdscans.com, lovesjane.gt.tc and mangasushi.org load the chapter list with a separate request (the theme's `ajax/chapters/`). The engine does not make that request yet; adding it would open these four.
+  - asmotoon.com and madarascans.net use non-standard listings; hunlightcomics.com shows no chapter list in the page. Not added.
+- **MangaReader theme** (another WordPress theme common among scanlators): athreascans.com, evascans.org, rokaricomics.com, springtoons.com, violetscans.com. A second template engine would cover them.
+- **The platform DivaScans runs on** (desirescans.com, kaynscans.com, valirscans.com and similar): left out for the same reason as DivaScans.
+- The rest are custom sites, Next.js sites (flamecomics.com, omegascans.org, templescan.net and others), sites behind verification, or sites that did not answer. Each would need its own source.
+
+## Other sites asked about (checked 2026-12-09, not added)
+
+| Site | What was found |
+|---|---|
+| divascans.org | **Built, then removed the same day.** Its data is easy to read, but a survey of 14 popular series found 6% of chapters paid and 16 of 42 sampled free chapters scrambled for the site's own reader (tiles, strips, fragments, encryption). Scrambling covers roughly the newer half of each series. Nothing in the chapter list predicts it, so those chapters cannot be left out in advance. Rebuilding scrambled pages would defeat a protection the site chose, so it is not done. With about half of every series unreadable, including the newest chapters, the user's rule applied: remove it. |
+| mangaplus.shueisha.co.jp | Official Shueisha service. Its data service answers automated clients with "You have been banned from MANGA Plus by SHUEISHA due to a possible violation of our Terms of Service", and its page images are encrypted for its own reader. Not a source. The official MANGA Plus app is the way to read it. |
+| comick.dev | A tracker. Its pages state that it "is not a reading platform and does not host or provide links to" chapters. There is no list of reading sites to take from it. |
 
 ## Tracker links (noted 2026-12-09)
 
-comix.to shows links to AniList, MyAnimeList, MangaUpdates and MangaBaka for each series. None of the sources added so far publishes these. When a source does, the ids are a strong signal that two listings are the same series, and will be stored for title matching (milestone 4) and shown on the title page.
+comix.to shows links to AniList, MyAnimeList, MangaUpdates and MangaBaka for each series. Vortex Scans publishes MangaUpdates and MangaBaka ids; the other sources added so far do not. When a source does, the ids are a strong signal that two listings are the same series, and will be stored for title matching (milestone 4) and shown on the title page.
 
 ## comix.to (studied 2026-12-09, not added)
 

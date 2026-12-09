@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/widgets/shelf_tabs.dart';
+
 import '../../app/theme/tokens.dart';
 import '../../app/widgets/common.dart';
 import '../../data/db/tables.dart';
@@ -39,6 +41,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const ScreenHeader(title: 'Library'),
+        const ShelfTabs(),
         Padding(
           padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.s, Gap.xl, Gap.m),
           child: SegmentedButton<ReadingStatus>(

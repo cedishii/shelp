@@ -12,6 +12,7 @@ import '../../app/settings/settings_controller.dart';
 import '../../app/theme/tokens.dart';
 import '../../app/widgets/series_widgets.dart';
 import '../../core/chapter_order.dart';
+import '../../core/comic_kind.dart';
 import '../../data/db/tables.dart';
 import '../../data/repos/library_repo.dart';
 import '../../data/repos/providers.dart';
@@ -19,6 +20,7 @@ import '../../data/repos/reading_repo.dart';
 import '../../sources/api/exceptions.dart';
 import '../../sources/api/models.dart';
 import '../../sources/api/registry.dart';
+import '../title/other_sites.dart';
 
 /// The address of a chapter in the reader.
 String readerPath(String sourceId, String seriesKey, String chapterKey) =>
@@ -140,7 +142,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         _titleId = titleId;
         _around = neighboursOf(chapters, chapter.key);
         // Resume inside this chapter only if this is where the user stopped.
-        if (position != null && position.chapterKey == chapter.key) {
+        if (position != null &&
+            position.sourceId == widget.sourceId &&
+            position.chapterKey == chapter.key) {
           _startPage = position.pageIndex;
           _startOffset = position.pageOffset;
           _page = _startPage;
@@ -233,7 +237,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   @override
   Widget build(BuildContext context) {
-    final mode = ref.watch(settingsProvider).readerMode;
+    final kind = kindOf(_details?.type);
+    final mode = ref.watch(settingsProvider).readerModeFor(kind);
     final chapter = _chapter;
 
     Widget body;
@@ -287,6 +292,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     end: end,
                     startPage: start,
                     onMoved: _moved,
+                    // Manga is read right to left.
+                    rightToLeft: kind == ComicKind.manga,
                   ),
           );
         },
@@ -332,6 +339,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     ],
                   ),
                 ),
+                if (_details != null && chapter != null)
+                  IconButton(
+                    tooltip: 'Read on another site',
+                    icon: const Icon(Icons.swap_horiz),
+                    onPressed: () => showOtherSites(
+                      context,
+                      title: _title,
+                      details: _details!,
+                      chapterNumber: chapter.number,
+                    ),
+                  ),
                 IconButton(
                   tooltip: mode == ReaderMode.vertical
                       ? 'Switch to pages'
@@ -347,6 +365,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                         mode == ReaderMode.vertical
                             ? ReaderMode.paged
                             : ReaderMode.vertical,
+                        kind: kind,
                       ),
                 ),
               ],
@@ -531,12 +550,16 @@ class _PagedPages extends StatefulWidget {
     required this.end,
     required this.startPage,
     required this.onMoved,
+    this.rightToLeft = false,
   });
 
   final List<PageImage> pages;
   final Widget end;
   final int startPage;
   final void Function(int page, double offset, {required bool atEnd}) onMoved;
+
+  /// Pages turn from right to left, as manga is read.
+  final bool rightToLeft;
 
   @override
   State<_PagedPages> createState() => _PagedPagesState();
@@ -556,6 +579,7 @@ class _PagedPagesState extends State<_PagedPages> {
     final last = widget.pages.length;
     return PageView.builder(
       controller: _controller,
+      reverse: widget.rightToLeft,
       itemCount: last + 1,
       // The next page is fetched while the current one is read.
       allowImplicitScrolling: true,
@@ -610,10 +634,22 @@ class _PageViewState extends State<_PageView> {
     Widget waiting(Widget child) =>
         sized ? child : SizedBox(height: 420, child: Center(child: child));
 
+    // A page wider than the screen is decoded at screen width: it looks the
+    // same and takes less memory. Pages of unknown width are left as they are,
+    // so a narrow one is never scaled up.
+    final screen =
+        (MediaQuery.sizeOf(context).width *
+                MediaQuery.devicePixelRatioOf(context))
+            .round();
+    final decodeWidth = page.width != null && page.width! > screen
+        ? screen
+        : null;
+
     final image = CachedNetworkImage(
       key: ValueKey(_attempt),
       imageUrl: page.url,
       httpHeaders: page.headers,
+      memCacheWidth: decodeWidth,
       width: double.infinity,
       fit: BoxFit.fitWidth,
       fadeInDuration: const Duration(milliseconds: 120),
@@ -741,7 +777,8 @@ class _Failure extends StatelessWidget {
     final (title, message) = switch (error) {
       ChapterLocked() => (
         'This chapter is locked',
-        'It is paid or in early access on this source, so shelp does not open it.',
+        'It is paid, in early access, or kept for the site\'s own reader, '
+            'so shelp does not open it.',
       ),
       _ => (describeFailure(error).title, describeFailure(error).message),
     };

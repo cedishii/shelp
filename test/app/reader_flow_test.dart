@@ -178,4 +178,42 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
     },
   );
+
+  testWidgets('a chapter can be moved to another site and the place follows', (
+    tester,
+  ) async {
+    final beta = FakeSource(
+      'beta',
+      'Beta Comics',
+      series: const [
+        SeriesSummary(
+          key: 'ashen-crown-b',
+          name: 'Ashen Crown (Beta)',
+          url: 'https://beta.test/ashen-crown-b',
+        ),
+      ],
+      chapterList: _chapters,
+      pageList: [..._pages, _pages.first],
+    );
+    await pumpApp(tester, registry: SourceRegistry([_source(), beta]));
+    await _openTitle(tester);
+    await tester.tap(find.text('Start reading'));
+    await _wait(tester);
+    expect(find.text('Page 1 of 3'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Read on another site'));
+    await _wait(tester);
+    await tester.tap(find.text('Ashen Crown (Beta)'));
+    await _wait(tester);
+
+    // The same chapter, now from the other site.
+    expect(find.text('Chapter 1'), findsOneWidget);
+    expect(find.text('Page 1 of 4'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+
+    // Back on the first site's page, the place read elsewhere is offered.
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Continue Chapter 1'), findsOneWidget);
+  });
 }

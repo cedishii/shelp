@@ -3,10 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../data/net/source_browser.dart';
 import '../../data/net/source_http.dart';
 import '../../data/net/webview_source_browser.dart';
-import '../asura/asura_source.dart';
-import '../madara/madara_source.dart';
-import '../mgeko/mgeko_source.dart';
+import 'built_in.dart';
 import 'source.dart';
+
+export 'built_in.dart';
 
 /// Every source the app knows about, by id.
 ///
@@ -31,13 +31,6 @@ class SourceRegistry {
 
   bool get isEmpty => _byId.isEmpty;
 }
-
-/// Sources compiled into the app.
-List<Source> builtInSources(SourceHttp http, SourceBrowser browser) => [
-  AsuraSource(http, browser: browser),
-  MgekoSource(http),
-  MadaraSource(toonily, http, browser: browser),
-];
 
 final sourceHttpProvider = Provider<SourceHttp>((ref) => DioSourceHttp());
 

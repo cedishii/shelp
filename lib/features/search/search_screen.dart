@@ -5,6 +5,8 @@ import '../../app/theme/tokens.dart';
 import '../../app/widgets/common.dart';
 import '../../app/widgets/series_widgets.dart';
 import '../../data/repos/providers.dart';
+import '../../app/widgets/shelf_tabs.dart';
+import '../../core/comic_kind.dart';
 import '../../sources/api/registry.dart';
 import '../discover/discover_screen.dart';
 import '../sources/source_picker.dart';
@@ -43,6 +45,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
               ),
             ),
           ),
+          const ShelfTabs(),
+          const SizedBox(height: Gap.s),
           Expanded(child: _results(registry)),
         ],
       ),
@@ -71,23 +75,34 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         error: error,
         onRetry: () => ref.invalidate(searchProvider(_query)),
       ),
-      data: (data) => data.items.isEmpty
-          ? EmptyPanel(
-              icon: Icons.search_off,
-              title: 'No results',
-              message: 'Nothing matched "$_query" in the selected sources.',
-            )
-          : SeriesGrid(
-              children: [
-                for (final item in data.items)
-                  SeriesCard(
-                    name: item.series.name,
-                    detail: seriesDetailLine(item),
-                    coverUrl: item.series.coverUrl,
-                    onTap: () => openTitle(context, item),
-                  ),
-              ],
-            ),
+      data: (data) {
+        final shelf = ref.watch(shelfProvider);
+        final items = [
+          for (final item in data.items)
+            if (kindOf(item.series.type) == shelf) item,
+        ];
+        final elsewhere = data.items.length - items.length;
+        if (items.isEmpty) {
+          return EmptyPanel(
+            icon: Icons.search_off,
+            title: 'No results',
+            message: elsewhere == 0
+                ? 'Nothing matched "$_query" in the selected sources.'
+                : 'Nothing on this shelf. $elsewhere matched on the other shelf; switch above to see them.',
+          );
+        }
+        return SeriesGrid(
+          children: [
+            for (final item in items)
+              SeriesCard(
+                name: item.series.name,
+                detail: seriesDetailLine(item),
+                coverUrl: item.series.coverUrl,
+                onTap: () => openTitle(context, item),
+              ),
+          ],
+        );
+      },
     );
   }
 }

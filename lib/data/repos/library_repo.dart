@@ -71,6 +71,75 @@ class LibraryRepo {
     });
   }
 
+  /// Stores [details] from another source as the same title as [titleId], so
+  /// that library state, read marks and position carry over between them.
+  ///
+  /// A listing that was stored before under a different title is moved to
+  /// this one. The user chose the link, so it is recorded as `manual`.
+  Future<void> linkListing({
+    required int titleId,
+    required String sourceId,
+    required String sourceName,
+    required SeriesDetails details,
+  }) {
+    return _db.transaction(() async {
+      await _db
+          .into(_db.sources)
+          .insert(
+            SourcesCompanion.insert(id: sourceId, name: sourceName),
+            mode: InsertMode.insertOrIgnore,
+          );
+      final existing = await _entry(sourceId, details.key);
+      if (existing != null) {
+        if (existing.titleId != titleId) {
+          await (_db.update(
+            _db.sourceEntries,
+          )..where((e) => e.id.equals(existing.id))).write(
+            SourceEntriesCompanion(
+              titleId: Value(titleId),
+              linkOrigin: const Value('manual'),
+            ),
+          );
+        }
+      } else {
+        await _db
+            .into(_db.sourceEntries)
+            .insert(
+              SourceEntriesCompanion.insert(
+                titleId: titleId,
+                sourceId: sourceId,
+                sourceKey: details.key,
+                url: details.url,
+                name: details.name,
+                coverUrl: Value(details.coverUrl),
+                author: Value(details.author),
+                artist: Value(details.artist),
+                type: Value(details.type),
+                linkOrigin: const Value('manual'),
+                detailsFetchedAt: Value(DateTime.now()),
+              ),
+            );
+      }
+      await _addAliases(titleId, details);
+    });
+  }
+
+  /// The other source listings stored as the same title as this one.
+  Stream<List<SourceEntryRow>> watchLinked(String sourceId, String key) {
+    final here = _db.alias(_db.sourceEntries, 'here');
+    final query =
+        _db.select(_db.sourceEntries).join([
+          innerJoin(here, here.titleId.equalsExp(_db.sourceEntries.titleId)),
+        ])..where(
+          here.sourceId.equals(sourceId) &
+              here.sourceKey.equals(key) &
+              _db.sourceEntries.id.equalsExp(here.id).not(),
+        );
+    return query.watch().map(
+      (rows) => [for (final r in rows) r.readTable(_db.sourceEntries)],
+    );
+  }
+
   /// Every name a source lists for the title is kept for matching.
   Future<void> _addAliases(int titleId, SeriesDetails details) async {
     final seen = <String>{};

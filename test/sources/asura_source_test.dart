@@ -105,9 +105,13 @@ class FakeBrowser implements SourceBrowser {
   final List<Uri> requests = [];
   SourceException? failure;
 
+  /// The selectors pages were asked to wait for.
+  final List<String> waitedFor = [];
+
   @override
-  Future<String> getPage(String sourceId, Uri url) async {
+  Future<String> getPage(String sourceId, Uri url, {String? waitFor}) async {
     requests.add(url);
+    if (waitFor != null) waitedFor.add(waitFor);
     if (failure != null) throw failure!;
     final body = pages[url.toString()];
     if (body == null) throw SourceNotFound(sourceId, url.toString());

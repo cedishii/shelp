@@ -12,7 +12,33 @@ Status: **approved 2026-12-07.**
 - **End of chapter:** a card with Next chapter; on the newest available chapter, Mark as completed and Back to the title. A locked next chapter is named, never opened.
 - The screen stays on and system bars are hidden while reading. Tapping shows or hides the controls.
 - Each chapter is its own reader screen; moving to another chapter replaces it.
-- **Planned earlier, not built yet:** right-to-left paging, a mode remembered per title, fetching the next chapter ahead of time, a size cap on the image cache, zoom in scrolling mode, and switching source inside the reader (milestone 4).
+- **Manga reads differently** (built 2026-12-09): manga and manhwa/manhua each have their own mode setting. Manga defaults to pages, and in pages mode it turns right to left.
+- **Planned earlier, not built yet:** a mode remembered per title, fetching the next chapter ahead of time, a size cap on the image cache, and zoom in scrolling mode.
+
+## Shelves: manga apart from manhwa and manhua (built 2026-12-09)
+
+- One switch, "Manhwa & Manhua" or "Manga", at the top of Discover, Search, Library, Bookmarks and Archive. It is app-wide and remembered (`shelf` preference).
+- A title goes on the manga shelf only when its source states the type as manga (`kindOf` in `lib/core/comic_kind.dart`). A missing or unknown type goes with manhwa and manhua, because most sources here publish those. Library titles use the type stored with the title, else the one stored with its listing.
+- Known gap: Mgeko and Madara sites do not state a type in their listings, only on the series page, so their manga show on the manhwa shelf in Discover until opened.
+- Search shows how many results matched on the other shelf, so nothing seems missing.
+
+## Reading on another site (built 2026-12-09)
+
+- "Read on another site" on the title page and in the reader's top bar. It asks every other switched-on source for the title's name, at once. Exact name matches are listed first. The name can be edited to try another name the series goes by.
+- A source whose search is off (Toonily) is asked for the series page at the address the name would most likely have (`solo-leveling` for "Solo Leveling"). That is an ordinary page fetch, not its search.
+- Picking a listing **links** it to the title (`linkListing`, recorded as `manual`): library list, bookmark, read marks and the reading position are then shared. Linked listings are shown first the next time.
+- From the reader, the same chapter number is opened on the chosen site, replacing the current reader. If that site lacks the chapter or has it locked, its title page opens instead, with a note.
+- The position belongs to the title. It records which site it was left on. A title page on another linked site continues at the chapter with the same number; the exact page is kept only on the site where it was left, since page breaks differ between sites.
+- Automatic linking by matching names (milestone 4) is still not built; links are made by the user.
+
+## Smoothness (2026-12-09)
+
+The user reported occasional lag. Changes made without a profiler on the phone, aimed at the likeliest causes:
+
+- **Covers are decoded at the size they are drawn** (`memCacheWidth` from the layout width and pixel ratio). Covers are published at 600 to 1280 pixels wide and shown about 116 wide; decoding them whole made grids stutter and pushed reader pages out of the image memory.
+- **Reader pages wider than the screen are decoded at screen width.** Pages of unknown width are left alone, so a narrow page is never scaled up.
+- **The title page no longer rebuilds while you read.** It sits under the reader and watched the saved position, which changes every second; it now watches only which chapter you are on.
+- **Tabs fade in** (180 ms) instead of cutting over.
 
 ## Progress saving (built 2026-12-09)
 

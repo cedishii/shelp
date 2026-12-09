@@ -15,7 +15,7 @@ class _NoHttp implements SourceHttp {
 
 class _NoBrowser implements SourceBrowser {
   @override
-  Future<String> getPage(String sourceId, Uri url) =>
+  Future<String> getPage(String sourceId, Uri url, {String? waitFor}) =>
       throw StateError('no browser in tests');
 }
 
@@ -130,7 +130,15 @@ void main() {
 
   test('the built-in registry holds every built-in source once', () {
     final registry = SourceRegistry(builtInSources(_NoHttp(), _NoBrowser()));
-    expect(registry.all.map((s) => s.info.id), ['asura', 'mgeko', 'toonily']);
+    expect(registry.all.map((s) => s.info.id), [
+      'asura',
+      'mgeko',
+      'toonily',
+      'vortex',
+      'manhuatop',
+      'manhuaplus',
+      'mistscans',
+    ]);
   });
 
   test('filter label describes the selection', () {

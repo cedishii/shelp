@@ -1,30 +1,34 @@
-// Live check of a source that reads over plain HTTP. Run by hand when the
+// Live check of a built-in source over plain HTTP. Run by hand when a
 // source looks broken:
 //
-//   dart run tool/source_check.dart mgeko
-//   dart run tool/source_check.dart toonily
+//   dart run tool/source_check.dart <source id>
 //
-// It makes a handful of polite requests to the real site and reports which
-// parts still parse. It is not part of `flutter test`.
+// for example `mgeko`, `vortex`, `manhuatop`, `manhuaplus`. A source that
+// needs the browser session reports that and stops there. It makes a handful
+// of polite requests to the real site and reports which parts still parse.
+// It is not part of `flutter test`.
 import 'dart:io';
 
+import 'package:shelp/data/net/source_browser.dart';
 import 'package:shelp/data/net/source_http.dart';
 import 'package:shelp/sources/api/exceptions.dart';
 import 'package:shelp/sources/api/models.dart';
-import 'package:shelp/sources/api/source.dart';
-import 'package:shelp/sources/madara/madara_source.dart';
-import 'package:shelp/sources/mgeko/mgeko_source.dart';
+import 'package:shelp/sources/api/built_in.dart';
+
+/// No browser here: a page that needs one is reported, not opened.
+class _NoBrowser implements SourceBrowser {
+  @override
+  Future<String> getPage(String sourceId, Uri url, {String? waitFor}) async =>
+      throw ChallengeRequired(sourceId, url: url.toString());
+}
 
 Future<void> main(List<String> args) async {
-  final http = DioSourceHttp();
-  final sources = <String, Source>{
-    'mgeko': MgekoSource(http),
-    'toonily': MadaraSource(toonily, http),
-  };
-  final source = sources[args.firstOrNull];
+  final all = builtInSources(DioSourceHttp(), _NoBrowser());
+  final source = all.where((s) => s.info.id == args.firstOrNull).firstOrNull;
   if (source == null) {
     stderr.writeln(
-      'usage: dart run tool/source_check.dart <${sources.keys.join('|')}>',
+      'usage: dart run tool/source_check.dart '
+      '<${all.map((s) => s.info.id).join('|')}>',
     );
     exit(64);
   }
@@ -87,13 +91,19 @@ Future<void> main(List<String> args) async {
       return '${chapters.length} chapters, $numbered numbered, $dated dated';
     });
 
-    if (chapters.isNotEmpty) {
-      await step('pages', () async {
-        final pages = await source.pages(key!, chapters.last.key);
+    // The earliest open chapter: early chapters are the ones least often paid.
+    final open = chapters.where((c) => !c.locked).toList()
+      ..sort((a, b) => (a.number ?? 1e9).compareTo(b.number ?? 1e9));
+    if (open.isNotEmpty) {
+      await step('pages of ${open.first.numberText}', () async {
+        final pages = await source.pages(key!, open.first.key);
         final hosts = pages.map((p) => Uri.parse(p.url).host).toSet();
-        return '${pages.length} pages on $hosts';
+        final sized = pages.where((p) => p.height != null).length;
+        return '${pages.length} pages on $hosts, $sized with a size';
       });
     }
+    final locked = chapters.where((c) => c.locked).length;
+    stdout.writeln('      $locked locked chapters');
   }
 
   exit(failed ? 1 : 0);

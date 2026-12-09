@@ -13,6 +13,7 @@ import '../../sources/api/exceptions.dart';
 import '../../sources/api/models.dart';
 import '../../sources/api/registry.dart';
 import '../reader/reader_screen.dart';
+import 'other_sites.dart';
 
 /// Opens the title page for a catalog item.
 void openTitle(BuildContext context, CatalogItem item) {
@@ -132,7 +133,21 @@ class _Body extends ConsumerWidget {
         : null;
     final readKeys =
         ref.watch(readKeysProvider(title)).value ?? const <String>{};
-    final position = ref.watch(readingPositionProvider(title)).value;
+    // Only which chapter the user is on matters here. The page within it
+    // changes every second while reading, and this page sits under the
+    // reader, so it would otherwise rebuild the whole chapter list each time.
+    final position = ref.watch(
+      readingPositionProvider(title).select(
+        (p) => switch (p.value) {
+          null => null,
+          final v => (
+            sourceId: v.sourceId,
+            chapterKey: v.chapterKey,
+            chapterNumber: v.chapterNumber,
+          ),
+        },
+      ),
+    );
 
     void open(ChapterInfo chapter) {
       if (chapter.locked) {
@@ -148,10 +163,16 @@ class _Body extends ConsumerWidget {
       context.push(readerPath(title.sourceId, title.key, chapter.key));
     }
 
-    // Continue where the user stopped, or start at the first chapter.
+    // Continue where the user stopped, or start at the first chapter. The
+    // place may have been left on a linked site; then the chapter with the
+    // same number here is the one to continue.
     final current = position == null
         ? null
-        : all.where((c) => c.key == position.chapterKey).firstOrNull;
+        : position.sourceId == title.sourceId
+        ? all.where((c) => c.key == position.chapterKey).firstOrNull
+        : position.chapterNumber == null
+        ? null
+        : all.where((c) => c.number == position.chapterNumber).firstOrNull;
     final first = inReadingOrder(all).where((c) => !c.locked).firstOrNull;
 
     final header = <Widget>[
@@ -204,6 +225,15 @@ class _Body extends ConsumerWidget {
           const SizedBox(height: Gap.s),
         ],
         _LibraryActions(title: title, sourceName: sourceName, details: d),
+        const SizedBox(height: Gap.s),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: () => showOtherSites(context, title: title, details: d),
+            icon: const Icon(Icons.swap_horiz),
+            label: const Text('Read on another site'),
+          ),
+        ),
       ],
       if (loading)
         const Padding(
@@ -307,7 +337,7 @@ class _Body extends ConsumerWidget {
             itemBuilder: (_, i) => _ChapterRow(
               chapter: rows[i],
               read: readKeys.contains(readKeyOf(rows[i])),
-              current: rows[i].key == position?.chapterKey,
+              current: identical(rows[i], current),
               // The newest few shown while the list loads cannot be opened
               // until the list is here.
               onTap: all.isEmpty ? null : () => open(rows[i]),

@@ -7,6 +7,8 @@ import '../../app/widgets/common.dart';
 import '../../app/widgets/series_widgets.dart';
 import '../../core/chapter_number.dart';
 import '../../data/repos/providers.dart';
+import '../../app/widgets/shelf_tabs.dart';
+import '../../core/comic_kind.dart';
 import '../../sources/api/models.dart';
 import '../../sources/api/registry.dart';
 import '../sources/source_picker.dart';
@@ -69,8 +71,9 @@ class DiscoverScreen extends ConsumerWidget {
             ),
           ],
         ),
+        const ShelfTabs(),
         Padding(
-          padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.s, Gap.xl, Gap.m),
+          padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.m, Gap.xl, Gap.m),
           child: Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
@@ -192,24 +195,42 @@ class _SectionRow extends ConsumerWidget {
                 ),
               );
             },
-            data: (data) => ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
-              itemCount: data.items.length,
-              separatorBuilder: (_, _) => const SizedBox(width: Gap.m),
-              itemBuilder: (context, index) {
-                final item = data.items[index];
-                return SizedBox(
-                  width: _cardWidth,
-                  child: SeriesCard(
-                    name: item.series.name,
-                    detail: seriesDetailLine(item),
-                    coverUrl: item.series.coverUrl,
-                    onTap: () => openTitle(context, item),
+            data: (data) {
+              final shelf = ref.watch(shelfProvider);
+              final items = [
+                for (final item in data.items)
+                  if (kindOf(item.series.type) == shelf) item,
+              ];
+              if (items.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+                  child: Text(
+                    shelf == ComicKind.manga
+                        ? 'No manga in this list from the sources you have on.'
+                        : 'Nothing on this shelf in this list.',
+                    style: text.bodyMedium?.copyWith(color: c.muted),
                   ),
                 );
-              },
-            ),
+              }
+              return ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+                itemCount: items.length,
+                separatorBuilder: (_, _) => const SizedBox(width: Gap.m),
+                itemBuilder: (context, index) {
+                  final item = items[index];
+                  return SizedBox(
+                    width: _cardWidth,
+                    child: SeriesCard(
+                      name: item.series.name,
+                      detail: seriesDetailLine(item),
+                      coverUrl: item.series.coverUrl,
+                      onTap: () => openTitle(context, item),
+                    ),
+                  );
+                },
+              );
+            },
           ),
         ),
       ],

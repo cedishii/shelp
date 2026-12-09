@@ -126,4 +126,71 @@ void main() {
     await reading.startReading('one', 'ashen-crown');
     expect(await library.watchBookmarked('one', 'ashen-crown').first, isTrue);
   });
+
+  group('linked sites', () {
+    const other = SeriesDetails(
+      key: 'ashen-crown-2',
+      name: 'The Ashen Crown',
+      url: 'https://two.test/ashen-crown-2',
+    );
+    const otherCh2 = ChapterInfo(key: 'x2', numberText: 'Chapter 2', number: 2);
+
+    test('a linked listing shares the title and the place', () async {
+      await save(_ch1, 3, 0.5);
+      await library.linkListing(
+        titleId: titleId,
+        sourceId: 'two',
+        sourceName: 'Two',
+        details: other,
+      );
+
+      // The place left on one shows up from the other, with where it was.
+      final seen = await reading.position('two', 'ashen-crown-2');
+      expect(seen!.sourceId, 'one');
+      expect(seen.chapterNumber, 1);
+
+      // Reading on the other site moves the one place along.
+      await reading.savePosition(
+        sourceId: 'two',
+        seriesKey: 'ashen-crown-2',
+        chapter: otherCh2,
+        pageIndex: 0,
+        pageOffset: 0,
+        pageCount: 5,
+      );
+      final back = await reading.position('one', 'ashen-crown');
+      expect(back!.sourceId, 'two');
+      expect(back.chapterKey, 'x2');
+      expect(await db.select(db.progress).get(), hasLength(1));
+    });
+
+    test('each listing sees the others as linked', () async {
+      await library.linkListing(
+        titleId: titleId,
+        sourceId: 'two',
+        sourceName: 'Two',
+        details: other,
+      );
+      final fromOne = await library.watchLinked('one', 'ashen-crown').first;
+      final fromTwo = await library.watchLinked('two', 'ashen-crown-2').first;
+      expect(fromOne.map((e) => e.sourceId), ['two']);
+      expect(fromOne.single.linkOrigin, 'manual');
+      expect(fromTwo.map((e) => e.sourceId), ['one']);
+    });
+
+    test(
+      'a listing stored on its own before is moved onto the title',
+      () async {
+        final separate = await library.ensureTitle('two', 'Two', other);
+        expect(separate, isNot(titleId));
+        await library.linkListing(
+          titleId: titleId,
+          sourceId: 'two',
+          sourceName: 'Two',
+          details: other,
+        );
+        expect(await library.ensureTitle('two', 'Two', other), titleId);
+      },
+    );
+  });
 }

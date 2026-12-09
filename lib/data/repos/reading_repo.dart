@@ -6,7 +6,11 @@ import '../db/database.dart';
 import '../db/tables.dart';
 
 /// Where the user is in a title.
+/// The position belongs to the title, whichever linked source it was read
+/// on; [sourceId] and [seriesKey] say which one.
 typedef ReadingPosition = ({
+  String sourceId,
+  String seriesKey,
   String chapterKey,
   double? chapterNumber,
   String chapterLabel,
@@ -198,7 +202,8 @@ class ReadingRepo {
     );
   }
 
-  /// Where the user stopped in this title, on this source listing.
+  /// Where the user stopped in this title, on this listing or on any listing
+  /// linked to it.
   Stream<ReadingPosition?> watchPosition(String sourceId, String seriesKey) =>
       _positionQuery(sourceId, seriesKey).watch().map(_toPosition);
 
@@ -208,8 +213,11 @@ class ReadingRepo {
   JoinedSelectStatement<HasResultSet, dynamic> _positionQuery(
     String sourceId,
     String seriesKey,
-  ) =>
-      _db.select(_db.progress).join([
+  ) {
+    final here = _db.alias(_db.sourceEntries, 'here');
+    return _db.select(_db.progress).join(
+      [
+        innerJoin(here, here.titleId.equalsExp(_db.progress.titleId)),
         innerJoin(
           _db.sourceEntries,
           _db.sourceEntries.id.equalsExp(_db.progress.sourceEntryId),
@@ -218,16 +226,18 @@ class ReadingRepo {
           _db.chapters,
           _db.chapters.id.equalsExp(_db.progress.chapterId),
         ),
-      ])..where(
-        _db.sourceEntries.sourceId.equals(sourceId) &
-            _db.sourceEntries.sourceKey.equals(seriesKey),
-      );
+      ],
+    )..where(here.sourceId.equals(sourceId) & here.sourceKey.equals(seriesKey));
+  }
 
   ReadingPosition? _toPosition(List<TypedResult> rows) {
     if (rows.isEmpty) return null;
     final p = rows.first.readTable(_db.progress);
     final c = rows.first.readTable(_db.chapters);
+    final e = rows.first.readTable(_db.sourceEntries);
     return (
+      sourceId: e.sourceId,
+      seriesKey: e.sourceKey,
       chapterKey: c.sourceKey,
       chapterNumber: c.number,
       chapterLabel: c.numberText,

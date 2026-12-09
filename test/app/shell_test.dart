@@ -174,6 +174,8 @@ void main() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(find.text('Sources'), 200);
+    await tester.ensureVisible(find.text('Sources'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Sources'));
     await tester.pumpAndSettle();
     expect(find.text('alpha.test'), findsOneWidget);

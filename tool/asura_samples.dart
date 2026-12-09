@@ -19,7 +19,7 @@ class _FileBrowser implements SourceBrowser {
   final List<Uri> asked = [];
 
   @override
-  Future<String> getPage(String sourceId, Uri url) {
+  Future<String> getPage(String sourceId, Uri url, {String? waitFor}) {
     asked.add(url);
     return File(path).readAsString();
   }

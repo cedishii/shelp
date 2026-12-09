@@ -61,3 +61,19 @@ Newest first. One entry per working session: what changed, what was decided, wha
 - The other five sites were checked and are not added yet; what each needs is in SOURCES.md. comix.to remains not added, for the reason recorded earlier.
 - 128 tests pass, analyzer clean. Version 1.0.0. The reader, the Sources screen and Toonily have **not** been run on a phone.
 - **Next:** phone test of the reader; then hand-written sources for Vortex Scans, DivaScans and ManhuaTop.
+- Released v1.0.0. User tested on the phone: Toonily works, and the library statuses (Completed, On hold, Hiatus, Reading) work. User asked why the other sites were not added, and for some optimization.
+- **Vortex Scans, DivaScans and ManhuaTop added**, all over plain HTTP from ordinary pages (their `/api/` is closed by robots rules). A shared helper reads data that framework-rendered pages embed. Live check passed on every part for all three. Details in SOURCES.md.
+- Decided: DivaScans pages delivered scrambled for the site's own reader are treated as locked, not rebuilt. The locked message now says so.
+- comick.dev checked: a tracker that states it hosts no chapters. Not a source.
+- 144 tests pass, analyzer clean. The three new sources have not been run on a phone.
+- User asked for a manga shelf apart from manhwa/manhua, for DivaScans' scrambled chapters to go (or the whole site if most is unreadable), for MangaPlus, for comix.to's protection to be worked around if harmless, for comick.dev's tracked sites, for more sites from scanlation directories, and for switching sites while reading.
+- **DivaScans removed.** Survey and reasons in SOURCES.md.
+- **MangaPlus not added**: its service bans automated clients by its terms. comick.dev hosts and links no chapters. comix.to stays out: its protection is a deliberate bot check, and imitating a person to pass it is working around an access control, which shelp does not do even with the user's go-ahead.
+- **Shelves built**: Manhwa & Manhua / Manga switch across Discover, Search and the library lists. Manga has its own reader mode, defaulting to pages turned right to left.
+- **Reading on another site built**: search other sources from the title page or the reader, link the pick, and open the same chapter there. Position and read marks are shared by the title.
+- **Scanlation directory**: MangaUpdates' group list gave 99 group websites. ManhuaPlus added as a Madara record (live check passed). Four more Madara sites need the theme's separate chapter-list request; five sites use the MangaReader theme, which needs a second engine. Details in SOURCES.md.
+- MistScans: a saved chapter page was studied. A saved series page and listing page are still needed.
+- User saved the Mist Scans series and listing pages and reported occasional lag.
+- **Mist Scans added**, browser session only. The browser session can now wait for an element a page's script fills in, which its chapter list needs. Its chapter list is untested until the phone.
+- **Smoothness**: covers decoded at drawn size, wide reader pages at screen width, the title page under the reader no longer rebuilds every second, and tabs fade. Details in TECHNICAL.md.
+- 151 tests pass, analyzer clean.

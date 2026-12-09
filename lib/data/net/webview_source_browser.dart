@@ -51,7 +51,7 @@ class WebViewSourceBrowser implements SourceBrowser {
   DateTime? _last;
 
   @override
-  Future<String> getPage(String sourceId, Uri url) {
+  Future<String> getPage(String sourceId, Uri url, {String? waitFor}) {
     // One page at a time, spaced out.
     final result = _queue.then((_) async {
       final last = _last;
@@ -60,7 +60,7 @@ class WebViewSourceBrowser implements SourceBrowser {
         if (wait > Duration.zero) await Future<void>.delayed(wait);
       }
       try {
-        return await _load(sourceId, url);
+        return await _load(sourceId, url, waitFor);
       } finally {
         _last = DateTime.now();
       }
@@ -69,7 +69,10 @@ class WebViewSourceBrowser implements SourceBrowser {
     return result;
   }
 
-  Future<String> _load(String sourceId, Uri url) async {
+  /// How long to wait for the element asked for with `waitFor`.
+  static const _waitForLimit = Duration(seconds: 10);
+
+  Future<String> _load(String sourceId, Uri url, String? waitFor) async {
     final view = _view ??= WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted);
     final done = Completer<String>();
@@ -96,7 +99,23 @@ class WebViewSourceBrowser implements SourceBrowser {
             return;
           }
           grace?.cancel();
-          done.complete(page.html);
+          if (waitFor == null) {
+            done.complete(page.html);
+            return;
+          }
+          // Let the page's own scripts fill it in, checking a few times a
+          // second, then read whatever is there.
+          final check =
+              'document.querySelector(${jsonEncode(waitFor)}) !== null';
+          final until = DateTime.now().add(_waitForLimit);
+          while (!done.isCompleted && DateTime.now().isBefore(until)) {
+            final found = await view.runJavaScriptReturningResult(check);
+            if (found == true || found.toString() == 'true') break;
+            await Future<void>.delayed(const Duration(milliseconds: 300));
+          }
+          if (done.isCompleted) return;
+          final filled = await readPage(view);
+          if (!done.isCompleted) done.complete(filled.html);
         },
         onHttpError: (error) {
           final asked = error.request?.uri;

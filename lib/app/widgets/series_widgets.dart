@@ -27,12 +27,24 @@ class CoverImage extends StatelessWidget {
         aspectRatio: 3 / 4,
         child: url == null
             ? placeholder
-            : CachedNetworkImage(
-                imageUrl: url!,
-                fit: BoxFit.cover,
-                fadeInDuration: const Duration(milliseconds: 150),
-                placeholder: (_, _) => ColoredBox(color: c.raised),
-                errorWidget: (_, _, _) => placeholder,
+            : LayoutBuilder(
+                // Covers are shown small but published large. Decoding them
+                // at the size they are drawn keeps scrolling smooth and leaves
+                // memory for reader pages.
+                builder: (context, box) {
+                  final px = box.maxWidth.isFinite
+                      ? (box.maxWidth * MediaQuery.devicePixelRatioOf(context))
+                            .round()
+                      : null;
+                  return CachedNetworkImage(
+                    imageUrl: url!,
+                    fit: BoxFit.cover,
+                    memCacheWidth: px,
+                    fadeInDuration: const Duration(milliseconds: 150),
+                    placeholder: (_, _) => ColoredBox(color: c.raised),
+                    errorWidget: (_, _, _) => placeholder,
+                  );
+                },
               ),
       ),
     );

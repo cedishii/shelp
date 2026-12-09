@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/widgets/shelf_tabs.dart';
+
 import '../../app/widgets/common.dart';
 import '../../data/db/tables.dart';
 import '../../data/repos/providers.dart';
@@ -16,6 +18,7 @@ class ArchiveScreen extends ConsumerWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         const ScreenHeader(title: 'Archive'),
+        const ShelfTabs(),
         Expanded(
           child: SavedTitles(
             titles: ref.watch(list),

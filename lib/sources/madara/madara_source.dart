@@ -46,6 +46,13 @@ const toonily = MadaraSite(
   searchAllowed: false,
 );
 
+/// Found through MangaUpdates' group directory, checked 2026-12-09.
+const manhuaPlus = MadaraSite(
+  id: 'manhuaplus',
+  name: 'ManhuaPlus',
+  baseUrl: 'https://manhuaplus.com',
+);
+
 /// A template engine: one implementation for every site built on the Madara
 /// WordPress theme, which many scanlation sites use. See docs/SOURCES.md.
 ///
