@@ -16,8 +16,11 @@ class SavedTitles extends ConsumerWidget {
     required this.titles,
     required this.empty,
     required this.onRetry,
+    this.firstBadge,
   });
 
+  /// A label for the first title, the one with the latest activity.
+  final String? firstBadge;
   final AsyncValue<List<SavedTitle>> titles;
   final EmptyPanel empty;
   final VoidCallback onRetry;
@@ -40,8 +43,9 @@ class SavedTitles extends ConsumerWidget {
             ? empty
             : SeriesGrid(
                 children: [
-                  for (final s in saved)
+                  for (final (i, s) in saved.indexed)
                     SeriesCard(
+                      badge: i == 0 ? firstBadge : null,
                       name: s.title.name,
                       detail:
                           registry.byId(s.entry.sourceId)?.info.name ??

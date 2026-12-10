@@ -12,6 +12,7 @@ import '../../data/repos/reading_repo.dart';
 import '../../sources/api/exceptions.dart';
 import '../../sources/api/models.dart';
 import '../../sources/api/registry.dart';
+import '../../core/plain_text.dart';
 import '../reader/reader_screen.dart';
 import 'other_sites.dart';
 import 'chapter_row.dart';
@@ -269,9 +270,10 @@ class _Body extends ConsumerWidget {
             ],
           ),
         ],
-        if (d.description != null) ...[
+        if (d.description != null && plainText(d.description!).isNotEmpty) ...[
           const SizedBox(height: Gap.xl),
-          Text(d.description!, style: text.bodyMedium),
+          // Any source may hand over HTML; only its text is shown.
+          Text(plainText(d.description!), style: text.bodyMedium),
         ],
         if (d.alternativeNames.isNotEmpty) ...[
           const SizedBox(height: Gap.xl),

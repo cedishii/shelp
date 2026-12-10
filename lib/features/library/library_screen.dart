@@ -67,6 +67,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         Expanded(
           child: SavedTitles(
             titles: ref.watch(libraryListProvider(_segment)),
+            // Reading is ordered by when each title was last read.
+            firstBadge: _segment == ReadingStatus.reading
+                ? 'Recently viewed'
+                : null,
             onRetry: () => ref.invalidate(libraryListProvider(_segment)),
             empty: EmptyPanel(
               icon: Icons.collections_bookmark_outlined,

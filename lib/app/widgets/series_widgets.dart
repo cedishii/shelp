@@ -59,12 +59,17 @@ class SeriesCard extends StatelessWidget {
     required this.detail,
     required this.coverUrl,
     required this.onTap,
+    this.badge,
   });
 
   final String name;
   final String detail;
   final String? coverUrl;
   final VoidCallback onTap;
+
+  /// A short label in a box over the top of the cover, such as
+  /// "Recently viewed".
+  final String? badge;
 
   @override
   Widget build(BuildContext context) {
@@ -76,7 +81,41 @@ class SeriesCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CoverImage(url: coverUrl),
+          badge == null
+              ? CoverImage(url: coverUrl)
+              : Stack(
+                  children: [
+                    CoverImage(url: coverUrl),
+                    Positioned(
+                      left: Gap.xs + 2,
+                      top: Gap.xs + 2,
+                      right: Gap.xs + 2,
+                      child: Align(
+                        alignment: Alignment.topLeft,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: Gap.xs + 2,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: c.bg.withValues(alpha: 0.88),
+                            border: Border.all(color: c.accent, width: 1.5),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                          child: Text(
+                            badge!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: text.labelMedium?.copyWith(
+                              color: c.ink,
+                              fontSize: 11,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
           const SizedBox(height: Gap.s),
           Text(
             name,

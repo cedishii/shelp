@@ -135,6 +135,11 @@ final bookmarkedProvider = StreamProvider.family<bool, TitleRef>(
       ref.watch(libraryRepoProvider).watchBookmarked(title.sourceId, title.key),
 );
 
+/// What the library holds, to keep it out of Discover.
+final knownTitlesProvider = StreamProvider<KnownTitles>(
+  (ref) => ref.watch(libraryRepoProvider).watchKnown(),
+);
+
 final bookmarksProvider = StreamProvider<List<SavedTitle>>(
   (ref) => ref.watch(libraryRepoProvider).watchBookmarks(),
 );

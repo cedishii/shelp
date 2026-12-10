@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,8 +20,41 @@ class SearchScreen extends ConsumerStatefulWidget {
   ConsumerState<SearchScreen> createState() => _SearchScreenState();
 }
 
+/// How long typing must pause before the sources are asked.
+const searchPause = Duration(milliseconds: 450);
+
+/// Results start from this many characters; shorter names match too much.
+const _minLength = 3;
+
 class _SearchScreenState extends ConsumerState<SearchScreen> {
   String _query = '';
+  Timer? _pause;
+
+  /// The last results shown, kept on screen while the next ones load.
+  ({String query, SectionResult result})? _last;
+
+  @override
+  void dispose() {
+    _pause?.cancel();
+    super.dispose();
+  }
+
+  void _typed(String value) {
+    _pause?.cancel();
+    final query = value.trim();
+    if (query.length < _minLength) {
+      if (_query.isNotEmpty) setState(() => _query = '');
+      return;
+    }
+    _pause = Timer(searchPause, () {
+      if (mounted) setState(() => _query = query);
+    });
+  }
+
+  void _submitted(String value) {
+    _pause?.cancel();
+    setState(() => _query = value.trim());
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +71,10 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             child: TextField(
               autofocus: true,
               textInputAction: TextInputAction.search,
-              onSubmitted: (value) => setState(() => _query = value.trim()),
+              // Results follow the typing; search on the keyboard skips the
+              // pause.
+              onChanged: _typed,
+              onSubmitted: _submitted,
               decoration: InputDecoration(
                 hintText:
                     'Search in ${sourceFilterLabel(selected, registry).toLowerCase()}',
@@ -64,44 +102,60 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
       return const EmptyPanel(
         icon: Icons.search,
         title: 'Find a title',
-        message: 'Type a name and press search. Other names a series goes by work too, where the source knows them.',
+        message: 'Start typing a name; results show as you type. Other names a series goes by work too, where the source knows them.',
       );
     }
     final result = ref.watch(searchProvider(_query));
+    final last = _last;
     return result.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
+      // The previous results stay while the next load, under a thin bar,
+      // so the list does not flash on every pause in typing.
+      loading: () => last == null
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const LinearProgressIndicator(minHeight: 2),
+                Expanded(child: _grid(last.query, last.result)),
+              ],
+            ),
       error: (error, _) => FailurePanel(
         error: error,
         onRetry: () => ref.invalidate(searchProvider(_query)),
       ),
       data: (data) {
-        final shelf = ref.watch(shelfProvider);
-        final items = [
-          for (final item in data.items)
-            if (shelfFor(ref, item.sourceId, item.series.type) == shelf) item,
-        ];
-        final elsewhere = data.items.length - items.length;
-        if (items.isEmpty) {
-          return EmptyPanel(
-            icon: Icons.search_off,
-            title: 'No results',
-            message: elsewhere == 0
-                ? 'Nothing matched "$_query" in the selected sources.'
-                : 'Nothing on this shelf. $elsewhere matched on the other shelf; switch above to see them.',
-          );
-        }
-        return SeriesGrid(
-          children: [
-            for (final item in items)
-              SeriesCard(
-                name: item.series.name,
-                detail: seriesDetailLine(item),
-                coverUrl: item.series.coverUrl,
-                onTap: () => openTitle(context, item),
-              ),
-          ],
-        );
+        _last = (query: _query, result: data);
+        return _grid(_query, data);
       },
+    );
+  }
+
+  Widget _grid(String query, SectionResult data) {
+    final shelf = ref.watch(shelfProvider);
+    final items = [
+      for (final item in data.items)
+        if (shelfFor(ref, item.sourceId, item.series.type) == shelf) item,
+    ];
+    final elsewhere = data.items.length - items.length;
+    if (items.isEmpty) {
+      return EmptyPanel(
+        icon: Icons.search_off,
+        title: 'No results',
+        message: elsewhere == 0
+            ? 'Nothing matched "$query" in the selected sources.'
+            : 'Nothing on this shelf. $elsewhere matched on the other shelf; switch above to see them.',
+      );
+    }
+    return SeriesGrid(
+      children: [
+        for (final item in items)
+          SeriesCard(
+            name: item.series.name,
+            detail: seriesDetailLine(item),
+            coverUrl: item.series.coverUrl,
+            onTap: () => openTitle(context, item),
+          ),
+      ],
     );
   }
 }

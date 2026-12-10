@@ -20,8 +20,8 @@ Bottom navigation, four tabs:
 
 | Tab | Contents |
 |---|---|
-| **Discover** | Continue Reading row, then sections (Trending, Popular, Latest Updates, Recently Added). One **Sources** button at the top shows the current selection and opens the source picker. Search across the selected sources |
-| **Library** | Titles being read. Segments: Reading · On hold · Dropped, each with the title read most recently first. Each card: cover, title, last read chapter, latest available chapter, progress bar, last update, source badge |
+| **Discover** | Continue Reading row, then sections (Trending, Popular, Latest Updates, Recently Added). Titles already in the library (any list, bookmarked or archived) are left out, together with their copies on other sites, matched by listing, name or other names; Search still finds them. One **Sources** button at the top shows the current selection and opens the source picker. Search across the selected sources |
+| **Library** | Titles being read. Segments: Reading · On hold · Dropped, each with the title read most recently first. The first card in Reading carries a boxed "Recently viewed" label. Each card: cover, title, last read chapter, latest available chapter, progress bar, last update, source badge |
 | **Bookmarks** | Titles saved for later or waiting for new chapters, most recently active first |
 | **Archive** | Completed titles with last chapter, completion date and source. Actions: reopen, move back to Reading, remove |
 
@@ -31,6 +31,8 @@ How titles move between the lists (user's request, 2026-12-09):
 - Finishing the newest chapter that can be read moves the title from Reading to Bookmarks, where it waits for new chapters; the end card says so.
 - Bookmarking a title that is in Reading moves it to Bookmarks. On hold, Dropped and Completed keep their list.
 - Marking a title completed puts it in Archive and takes it out of Bookmarks.
+
+Search shows results as you type, once the text is three characters or more and typing pauses for a moment; the keyboard's search key skips the pause. The previous results stay on screen under a thin progress bar while the next ones load.
 
 The top bar carries three buttons: a general search (across the selected sources), Profile (reading stats, backup and restore) and Settings. The source manager opens from the source picker and from Settings; it holds the priority order, primary stars, enable switches and "Add a site by URL".
 

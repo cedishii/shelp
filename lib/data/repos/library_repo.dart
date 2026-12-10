@@ -8,6 +8,25 @@ import '../db/tables.dart';
 /// A saved title with the source listing it can be opened from.
 typedef SavedTitle = ({TitleRow title, SourceEntryRow entry});
 
+/// What the library already holds, to keep it out of Discover: every listing
+/// of a kept title ("sourceId/key") and every name it goes by, normalized.
+class KnownTitles {
+  const KnownTitles({this.listings = const {}, this.names = const {}});
+
+  final Set<String> listings;
+  final Set<String> names;
+
+  /// Whether this series is a title in the library, or a copy of one on
+  /// another site.
+  bool has(String sourceId, SeriesSummary series) {
+    if (listings.contains('$sourceId/${series.key}')) return true;
+    if (names.contains(normalizeTitle(series.name))) return true;
+    return series.alternativeNames.any(
+      (n) => names.contains(normalizeTitle(n)),
+    );
+  }
+}
+
 /// Titles the user has touched: their identity, names and library state.
 class LibraryRepo {
   LibraryRepo(this._db);
@@ -272,6 +291,42 @@ class LibraryRepo {
           .into(_db.libraryEntries)
           .insert(values.copyWith(titleId: Value(titleId)));
     }
+  }
+
+  /// Titles in any list (Reading, On hold, Dropped, Completed) or
+  /// bookmarked, with all their listings and names.
+  Stream<KnownTitles> watchKnown() {
+    final query =
+        _db.select(_db.libraryEntries).join([
+          innerJoin(
+            _db.titles,
+            _db.titles.id.equalsExp(_db.libraryEntries.titleId),
+          ),
+          leftOuterJoin(
+            _db.sourceEntries,
+            _db.sourceEntries.titleId.equalsExp(_db.titles.id),
+          ),
+          leftOuterJoin(
+            _db.titleAliases,
+            _db.titleAliases.titleId.equalsExp(_db.titles.id),
+          ),
+        ])..where(
+          _db.libraryEntries.status.isNotNull() |
+              _db.libraryEntries.bookmarked.equals(true),
+        );
+    return query.watch().map((rows) {
+      final listings = <String>{};
+      final names = <String>{};
+      for (final row in rows) {
+        names.add(row.readTable(_db.titles).normalizedName);
+        final entry = row.readTableOrNull(_db.sourceEntries);
+        if (entry != null) listings.add('${entry.sourceId}/${entry.sourceKey}');
+        final alias = row.readTableOrNull(_db.titleAliases);
+        if (alias != null) names.add(alias.normalizedAlias);
+      }
+      names.remove('');
+      return KnownTitles(listings: listings, names: names);
+    });
   }
 
   /// Bookmarked titles, most recently active first.

@@ -88,3 +88,12 @@ Newest first. One entry per working session: what changed, what was decided, wha
   - Reading and Bookmarks no longer overlap: finishing the newest readable chapter moves a title to Bookmarks; bookmarking a title in Reading moves it; starting to read moves it back; completing clears the bookmark. Rules in UI-UX.md.
   - The reader has a Chapters button: a sheet with every chapter, scrolled to the current one, with read and locked marks. The chapter row is shared with the title page (`chapter_row.dart`).
   - 158 tests pass, analyzer clean.
+
+## 2026-12-10
+
+- User feedback on 1.2.1: a Vortex description showed raw HTML; Discover kept showing titles already in the library; asked for a "Recently viewed" label and search suggestions while typing.
+  - Descriptions are turned into plain text (`core/plain_text.dart`), in the Vortex source and again on the title page for any source.
+  - Discover leaves out titles in the library and their copies on other sites (`LibraryRepo.watchKnown`, matched by listing, normalized name and aliases). Search is unchanged.
+  - The first card in Reading has a boxed "Recently viewed" label.
+  - Search follows typing: three characters, a 450 ms pause, previous results kept while the next load.
+  - 165 tests pass, analyzer clean.

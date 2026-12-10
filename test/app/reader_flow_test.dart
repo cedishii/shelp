@@ -70,6 +70,7 @@ void main() {
       await tester.tap(find.text('Library'));
       await tester.pumpAndSettle();
       expect(find.text('Ashen Crown'), findsOneWidget);
+      expect(find.text('Recently viewed'), findsOneWidget);
     },
   );
 

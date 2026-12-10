@@ -1,4 +1,5 @@
 import '../../core/chapter_number.dart';
+import '../../core/plain_text.dart';
 import '../../data/net/source_http.dart';
 import '../api/exceptions.dart';
 import '../api/models.dart';
@@ -72,7 +73,10 @@ class VortexSource implements Source {
         name,
       ),
       coverUrl: _blankToNull(jsStringField(post, 'featuredImage')),
-      description: _blankToNull(jsStringField(post, 'postContent')),
+      // Some descriptions are stored as HTML, pasted with their markup.
+      description: _blankToNull(
+        plainText(jsStringField(post, 'postContent') ?? ''),
+      ),
       author: _blankToNull(jsStringField(post, 'author')),
       artist: _blankToNull(jsStringField(post, 'artist')),
       type: jsStringField(post, 'seriesType')?.toLowerCase(),

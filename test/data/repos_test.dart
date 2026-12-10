@@ -163,6 +163,46 @@ void main() {
       }
     });
 
+    test('the library knows its titles, their listings and names', () async {
+      final id = await repo.ensureTitle('one', 'One', details);
+      expect((await repo.watchKnown().first).listings, isEmpty);
+
+      await repo.setBookmarked(id, true);
+      final known = await repo.watchKnown().first;
+      expect(known.listings, {'one/ashen-crown'});
+      // A copy on another site, by its name or by another name.
+      expect(
+        known.has(
+          'two',
+          const SeriesSummary(key: 'x', name: 'The Ashen Crown!', url: ''),
+        ),
+        isTrue,
+      );
+      expect(
+        known.has(
+          'two',
+          const SeriesSummary(
+            key: 'y',
+            name: 'Something Else',
+            url: '',
+            alternativeNames: ['Crown of Ash'],
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        known.has(
+          'two',
+          const SeriesSummary(key: 'z', name: 'Iron Gate', url: ''),
+        ),
+        isFalse,
+      );
+
+      // Out of every list and not bookmarked: no longer held.
+      await repo.setBookmarked(id, false);
+      expect((await repo.watchKnown().first).listings, isEmpty);
+    });
+
     test('caught up: Reading moves to Bookmarks, Completed stays', () async {
       final id = await repo.ensureTitle('one', 'One', details);
       await repo.setStatus(id, ReadingStatus.reading);

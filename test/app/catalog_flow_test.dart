@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shelp/sources/api/exceptions.dart';
 import 'package:shelp/sources/api/models.dart';
+import 'package:shelp/features/search/search_screen.dart' show searchPause;
 import 'package:shelp/sources/api/registry.dart';
 
 import '../sources/registry_test.dart' show FakeSource;
@@ -128,6 +129,71 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('No results'), findsOneWidget);
   });
+
+  testWidgets('search shows results while typing', (tester) async {
+    await pumpApp(
+      tester,
+      registry: SourceRegistry([
+        FakeSource('alpha', 'Alpha Scans', series: _series),
+      ]),
+    );
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'gl');
+    await tester.pump(searchPause * 2);
+    await tester.pumpAndSettle();
+    expect(find.text('Find a title'), findsOneWidget, reason: 'too short');
+
+    await tester.enterText(find.byType(TextField), 'glass');
+    await tester.pump(searchPause);
+    await tester.pumpAndSettle();
+    expect(find.text('Glasswing'), findsOneWidget);
+    expect(find.text('Ashen Crown'), findsNothing);
+  });
+
+  testWidgets(
+    'Discover leaves out what the library holds, on every site; search does not',
+    (tester) async {
+      await pumpApp(
+        tester,
+        registry: SourceRegistry([
+          FakeSource('alpha', 'Alpha Scans', series: _series),
+          FakeSource(
+            'beta',
+            'Beta Comics',
+            series: const [
+              SeriesSummary(
+                key: 'ashen-crown-2',
+                name: 'The Ashen Crown',
+                url: 'https://beta.test/ashen-crown-2',
+              ),
+            ],
+          ),
+        ]),
+      );
+      expect(find.text('The Ashen Crown'), findsWidgets);
+
+      await tester.tap(find.text('Ashen Crown').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Bookmark'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ashen Crown'), findsNothing);
+      expect(find.text('The Ashen Crown'), findsNothing, reason: 'a copy');
+      expect(find.text('Glasswing'), findsWidgets);
+
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'ashen');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      expect(find.text('Ashen Crown'), findsOneWidget);
+      expect(find.text('The Ashen Crown'), findsOneWidget);
+    },
+  );
 
   testWidgets('title page fits a small phone at the largest text size', (
     tester,

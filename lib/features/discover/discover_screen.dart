@@ -6,6 +6,7 @@ import '../../app/theme/tokens.dart';
 import '../../app/widgets/common.dart';
 import '../../app/widgets/series_widgets.dart';
 import '../../core/chapter_number.dart';
+import '../../data/repos/library_repo.dart';
 import '../../data/repos/providers.dart';
 import '../../app/widgets/shelf_tabs.dart';
 import '../../core/comic_kind.dart';
@@ -198,16 +199,27 @@ class _SectionRow extends ConsumerWidget {
             },
             data: (data) {
               final shelf = ref.watch(shelfProvider);
-              final items = [
+              // Discover is for finding new titles: what the library already
+              // holds is left out, on every site that lists it. Search still
+              // finds it.
+              final known =
+                  ref.watch(knownTitlesProvider).value ?? const KnownTitles();
+              final onShelf = [
                 for (final item in data.items)
                   if (shelfFor(ref, item.sourceId, item.series.type) == shelf)
                     item,
+              ];
+              final items = [
+                for (final item in onShelf)
+                  if (!known.has(item.sourceId, item.series)) item,
               ];
               if (items.isEmpty) {
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
                   child: Text(
-                    shelf == ComicKind.manga
+                    onShelf.isNotEmpty
+                        ? 'Everything in this list is already in your library.'
+                        : shelf == ComicKind.manga
                         ? 'None of the sources you have on publishes manga.'
                         : 'Nothing on this shelf in this list.',
                     style: text.bodyMedium?.copyWith(color: c.muted),
