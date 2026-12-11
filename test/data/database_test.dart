@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -50,6 +52,41 @@ void main() {
     final title = await addTitle('Sample');
     await addEntry(title, 'one', 'sample');
     expect(() => addEntry(title, 'one', 'sample'), throwsA(anything));
+  });
+
+  test('a library from schema v1 is kept when the app updates', () async {
+    final dir = await Directory.systemTemp.createTemp('shelp_db');
+    addTearDown(() => dir.delete(recursive: true));
+    final file = File('${dir.path}/shelp.sqlite');
+
+    // A v1 file: today's tables without the two columns v2 added.
+    final old = AppDatabase(NativeDatabase(file));
+    final id = await old
+        .into(old.titles)
+        .insert(TitlesCompanion.insert(name: 'Kept', normalizedName: 'kept'));
+    await old
+        .into(old.libraryEntries)
+        .insert(
+          LibraryEntriesCompanion.insert(
+            titleId: Value(id),
+            status: const Value(ReadingStatus.reading),
+          ),
+        );
+    for (final column in ['new_chapter_at', 'waits_for_chapter']) {
+      await old.customStatement(
+        'ALTER TABLE library_entries DROP COLUMN $column',
+      );
+    }
+    await old.customStatement('PRAGMA user_version = 1');
+    await old.close();
+
+    final updated = AppDatabase(NativeDatabase(file));
+    final row = await updated.select(updated.libraryEntries).getSingle();
+    expect(row.status, ReadingStatus.reading);
+    expect(row.newChapterAt, isNull);
+    expect(row.waitsForChapter, isNull);
+    expect((await updated.select(updated.titles).getSingle()).name, 'Kept');
+    await updated.close();
   });
 
   test('foreign keys are enforced', () async {

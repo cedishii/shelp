@@ -8,6 +8,7 @@ import '../db/database.dart';
 import '../db/tables.dart';
 import 'catalog_repo.dart';
 import 'library_repo.dart';
+import 'new_chapters.dart';
 import 'reading_repo.dart';
 
 final catalogRepoProvider = Provider<CatalogRepo>(
@@ -138,6 +139,23 @@ final bookmarkedProvider = StreamProvider.family<bool, TitleRef>(
 /// What the library holds, to keep it out of Discover.
 final knownTitlesProvider = StreamProvider<KnownTitles>(
   (ref) => ref.watch(libraryRepoProvider).watchKnown(),
+);
+
+/// Whether a title has a new chapter the user has not opened yet.
+final newChapterProvider = StreamProvider.family<bool, TitleRef>(
+  (ref, title) =>
+      ref.watch(libraryRepoProvider).watchNewChapter(title.sourceId, title.key),
+);
+
+/// Looks for new chapters of the titles that wait in Bookmarks.
+final newChaptersProvider = Provider<NewChapters>(
+  (ref) => NewChapters(
+    ref.watch(databaseProvider),
+    () => ref.read(activeSourcesProvider),
+    // The chapter list read earlier no longer has every chapter.
+    onFound: (sourceId, key) =>
+        ref.invalidate(chaptersProvider((sourceId: sourceId, key: key))),
+  ),
 );
 
 final bookmarksProvider = StreamProvider<List<SavedTitle>>(

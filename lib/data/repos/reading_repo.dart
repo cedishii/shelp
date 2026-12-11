@@ -75,6 +75,12 @@ class ReadingRepo {
     final row = await (_db.select(
       _db.libraryEntries,
     )..where((l) => l.titleId.equals(entry.titleId))).getSingleOrNull();
+    if (row?.newChapterAt != null) {
+      // Opening a chapter is what the "New chapter" mark was for.
+      await (_db.update(_db.libraryEntries)
+            ..where((l) => l.titleId.equals(entry.titleId)))
+          .write(const LibraryEntriesCompanion(newChapterAt: Value(null)));
+    }
     if (row?.status == ReadingStatus.reading ||
         row?.status == ReadingStatus.completed) {
       return;
@@ -83,6 +89,7 @@ class ReadingRepo {
       status: const Value(ReadingStatus.reading),
       statusChangedAt: Value(DateTime.now()),
       bookmarked: const Value(false),
+      waitsForChapter: const Value(null),
     );
     if (row == null) {
       await _db

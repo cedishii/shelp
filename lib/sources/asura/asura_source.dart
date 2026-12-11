@@ -84,11 +84,16 @@ class AsuraSource implements Source {
   }
 
   @override
-  Future<List<ChapterInfo>> chapters(String seriesKey) async {
+  Future<List<ChapterInfo>> chapters(
+    String seriesKey, {
+    bool fresh = false,
+  }) async {
     final known = _chapterLists[seriesKey];
-    if (known != null) return known;
+    if (known != null && !fresh) return known;
 
-    final record = await _record(seriesKey);
+    final record = fresh
+        ? await _freshRecord(seriesKey)
+        : await _record(seriesKey);
     // Any chapter page lists every chapter, so open one that is free: the
     // newest free chapter the listing mentions, or else the first chapter.
     final preview = _previewChapters(record);
@@ -149,6 +154,18 @@ class AsuraSource implements Source {
   Future<Map<String, Object?>> _record(String seriesKey) async {
     if (_seen[seriesKey] == null) await details(seriesKey);
     return _seen[seriesKey]!;
+  }
+
+  /// The same, asked for again: an older record still calls chapters locked
+  /// that have since left early access. The old one is kept if that fails.
+  Future<Map<String, Object?>> _freshRecord(String seriesKey) async {
+    final old = _seen.remove(seriesKey);
+    try {
+      return await _record(seriesKey);
+    } catch (_) {
+      if (old != null) _seen[seriesKey] ??= old;
+      rethrow;
+    }
   }
 
   /// Loads one chapter page in the browser session and returns the reader's

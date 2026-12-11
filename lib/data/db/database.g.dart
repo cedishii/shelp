@@ -3173,6 +3173,31 @@ class $LibraryEntriesTable extends LibraryEntries
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _newChapterAtMeta = const VerificationMeta(
+    'newChapterAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> newChapterAt = GeneratedColumn<DateTime>(
+    'new_chapter_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _waitsForChapterMeta = const VerificationMeta(
+    'waitsForChapter',
+  );
+  @override
+  late final GeneratedColumn<bool> waitsForChapter = GeneratedColumn<bool>(
+    'waits_for_chapter',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("waits_for_chapter" IN (0, 1))',
+    ),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     titleId,
@@ -3183,6 +3208,8 @@ class $LibraryEntriesTable extends LibraryEntries
     addedAt,
     statusChangedAt,
     completedAt,
+    newChapterAt,
+    waitsForChapter,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3247,6 +3274,24 @@ class $LibraryEntriesTable extends LibraryEntries
         ),
       );
     }
+    if (data.containsKey('new_chapter_at')) {
+      context.handle(
+        _newChapterAtMeta,
+        newChapterAt.isAcceptableOrUnknown(
+          data['new_chapter_at']!,
+          _newChapterAtMeta,
+        ),
+      );
+    }
+    if (data.containsKey('waits_for_chapter')) {
+      context.handle(
+        _waitsForChapterMeta,
+        waitsForChapter.isAcceptableOrUnknown(
+          data['waits_for_chapter']!,
+          _waitsForChapterMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3290,6 +3335,14 @@ class $LibraryEntriesTable extends LibraryEntries
         DriftSqlType.dateTime,
         data['${effectivePrefix}completed_at'],
       ),
+      newChapterAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}new_chapter_at'],
+      ),
+      waitsForChapter: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}waits_for_chapter'],
+      ),
     );
   }
 
@@ -3313,6 +3366,14 @@ class LibraryEntryRow extends DataClass implements Insertable<LibraryEntryRow> {
   final DateTime addedAt;
   final DateTime? statusChangedAt;
   final DateTime? completedAt;
+
+  /// When a new chapter brought the title back to Reading; null once the user
+  /// opens a chapter or moves the title. Since v2.
+  final DateTime? newChapterAt;
+
+  /// For a bookmarked title: true when the user had read everything and waits
+  /// for more, false when it was set aside, null when not known yet. Since v2.
+  final bool? waitsForChapter;
   const LibraryEntryRow({
     required this.titleId,
     this.status,
@@ -3322,6 +3383,8 @@ class LibraryEntryRow extends DataClass implements Insertable<LibraryEntryRow> {
     required this.addedAt,
     this.statusChangedAt,
     this.completedAt,
+    this.newChapterAt,
+    this.waitsForChapter,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3344,6 +3407,12 @@ class LibraryEntryRow extends DataClass implements Insertable<LibraryEntryRow> {
     if (!nullToAbsent || completedAt != null) {
       map['completed_at'] = Variable<DateTime>(completedAt);
     }
+    if (!nullToAbsent || newChapterAt != null) {
+      map['new_chapter_at'] = Variable<DateTime>(newChapterAt);
+    }
+    if (!nullToAbsent || waitsForChapter != null) {
+      map['waits_for_chapter'] = Variable<bool>(waitsForChapter);
+    }
     return map;
   }
 
@@ -3365,6 +3434,12 @@ class LibraryEntryRow extends DataClass implements Insertable<LibraryEntryRow> {
       completedAt: completedAt == null && nullToAbsent
           ? const Value.absent()
           : Value(completedAt),
+      newChapterAt: newChapterAt == null && nullToAbsent
+          ? const Value.absent()
+          : Value(newChapterAt),
+      waitsForChapter: waitsForChapter == null && nullToAbsent
+          ? const Value.absent()
+          : Value(waitsForChapter),
     );
   }
 
@@ -3386,6 +3461,8 @@ class LibraryEntryRow extends DataClass implements Insertable<LibraryEntryRow> {
       addedAt: serializer.fromJson<DateTime>(json['addedAt']),
       statusChangedAt: serializer.fromJson<DateTime?>(json['statusChangedAt']),
       completedAt: serializer.fromJson<DateTime?>(json['completedAt']),
+      newChapterAt: serializer.fromJson<DateTime?>(json['newChapterAt']),
+      waitsForChapter: serializer.fromJson<bool?>(json['waitsForChapter']),
     );
   }
   @override
@@ -3402,6 +3479,8 @@ class LibraryEntryRow extends DataClass implements Insertable<LibraryEntryRow> {
       'addedAt': serializer.toJson<DateTime>(addedAt),
       'statusChangedAt': serializer.toJson<DateTime?>(statusChangedAt),
       'completedAt': serializer.toJson<DateTime?>(completedAt),
+      'newChapterAt': serializer.toJson<DateTime?>(newChapterAt),
+      'waitsForChapter': serializer.toJson<bool?>(waitsForChapter),
     };
   }
 
@@ -3414,6 +3493,8 @@ class LibraryEntryRow extends DataClass implements Insertable<LibraryEntryRow> {
     DateTime? addedAt,
     Value<DateTime?> statusChangedAt = const Value.absent(),
     Value<DateTime?> completedAt = const Value.absent(),
+    Value<DateTime?> newChapterAt = const Value.absent(),
+    Value<bool?> waitsForChapter = const Value.absent(),
   }) => LibraryEntryRow(
     titleId: titleId ?? this.titleId,
     status: status.present ? status.value : this.status,
@@ -3427,6 +3508,10 @@ class LibraryEntryRow extends DataClass implements Insertable<LibraryEntryRow> {
         ? statusChangedAt.value
         : this.statusChangedAt,
     completedAt: completedAt.present ? completedAt.value : this.completedAt,
+    newChapterAt: newChapterAt.present ? newChapterAt.value : this.newChapterAt,
+    waitsForChapter: waitsForChapter.present
+        ? waitsForChapter.value
+        : this.waitsForChapter,
   );
   LibraryEntryRow copyWithCompanion(LibraryEntriesCompanion data) {
     return LibraryEntryRow(
@@ -3448,6 +3533,12 @@ class LibraryEntryRow extends DataClass implements Insertable<LibraryEntryRow> {
       completedAt: data.completedAt.present
           ? data.completedAt.value
           : this.completedAt,
+      newChapterAt: data.newChapterAt.present
+          ? data.newChapterAt.value
+          : this.newChapterAt,
+      waitsForChapter: data.waitsForChapter.present
+          ? data.waitsForChapter.value
+          : this.waitsForChapter,
     );
   }
 
@@ -3461,7 +3552,9 @@ class LibraryEntryRow extends DataClass implements Insertable<LibraryEntryRow> {
           ..write('lockSource: $lockSource, ')
           ..write('addedAt: $addedAt, ')
           ..write('statusChangedAt: $statusChangedAt, ')
-          ..write('completedAt: $completedAt')
+          ..write('completedAt: $completedAt, ')
+          ..write('newChapterAt: $newChapterAt, ')
+          ..write('waitsForChapter: $waitsForChapter')
           ..write(')'))
         .toString();
   }
@@ -3476,6 +3569,8 @@ class LibraryEntryRow extends DataClass implements Insertable<LibraryEntryRow> {
     addedAt,
     statusChangedAt,
     completedAt,
+    newChapterAt,
+    waitsForChapter,
   );
   @override
   bool operator ==(Object other) =>
@@ -3488,7 +3583,9 @@ class LibraryEntryRow extends DataClass implements Insertable<LibraryEntryRow> {
           other.lockSource == this.lockSource &&
           other.addedAt == this.addedAt &&
           other.statusChangedAt == this.statusChangedAt &&
-          other.completedAt == this.completedAt);
+          other.completedAt == this.completedAt &&
+          other.newChapterAt == this.newChapterAt &&
+          other.waitsForChapter == this.waitsForChapter);
 }
 
 class LibraryEntriesCompanion extends UpdateCompanion<LibraryEntryRow> {
@@ -3500,6 +3597,8 @@ class LibraryEntriesCompanion extends UpdateCompanion<LibraryEntryRow> {
   final Value<DateTime> addedAt;
   final Value<DateTime?> statusChangedAt;
   final Value<DateTime?> completedAt;
+  final Value<DateTime?> newChapterAt;
+  final Value<bool?> waitsForChapter;
   const LibraryEntriesCompanion({
     this.titleId = const Value.absent(),
     this.status = const Value.absent(),
@@ -3509,6 +3608,8 @@ class LibraryEntriesCompanion extends UpdateCompanion<LibraryEntryRow> {
     this.addedAt = const Value.absent(),
     this.statusChangedAt = const Value.absent(),
     this.completedAt = const Value.absent(),
+    this.newChapterAt = const Value.absent(),
+    this.waitsForChapter = const Value.absent(),
   });
   LibraryEntriesCompanion.insert({
     this.titleId = const Value.absent(),
@@ -3519,6 +3620,8 @@ class LibraryEntriesCompanion extends UpdateCompanion<LibraryEntryRow> {
     this.addedAt = const Value.absent(),
     this.statusChangedAt = const Value.absent(),
     this.completedAt = const Value.absent(),
+    this.newChapterAt = const Value.absent(),
+    this.waitsForChapter = const Value.absent(),
   });
   static Insertable<LibraryEntryRow> custom({
     Expression<int>? titleId,
@@ -3529,6 +3632,8 @@ class LibraryEntriesCompanion extends UpdateCompanion<LibraryEntryRow> {
     Expression<DateTime>? addedAt,
     Expression<DateTime>? statusChangedAt,
     Expression<DateTime>? completedAt,
+    Expression<DateTime>? newChapterAt,
+    Expression<bool>? waitsForChapter,
   }) {
     return RawValuesInsertable({
       if (titleId != null) 'title_id': titleId,
@@ -3540,6 +3645,8 @@ class LibraryEntriesCompanion extends UpdateCompanion<LibraryEntryRow> {
       if (addedAt != null) 'added_at': addedAt,
       if (statusChangedAt != null) 'status_changed_at': statusChangedAt,
       if (completedAt != null) 'completed_at': completedAt,
+      if (newChapterAt != null) 'new_chapter_at': newChapterAt,
+      if (waitsForChapter != null) 'waits_for_chapter': waitsForChapter,
     });
   }
 
@@ -3552,6 +3659,8 @@ class LibraryEntriesCompanion extends UpdateCompanion<LibraryEntryRow> {
     Value<DateTime>? addedAt,
     Value<DateTime?>? statusChangedAt,
     Value<DateTime?>? completedAt,
+    Value<DateTime?>? newChapterAt,
+    Value<bool?>? waitsForChapter,
   }) {
     return LibraryEntriesCompanion(
       titleId: titleId ?? this.titleId,
@@ -3563,6 +3672,8 @@ class LibraryEntriesCompanion extends UpdateCompanion<LibraryEntryRow> {
       addedAt: addedAt ?? this.addedAt,
       statusChangedAt: statusChangedAt ?? this.statusChangedAt,
       completedAt: completedAt ?? this.completedAt,
+      newChapterAt: newChapterAt ?? this.newChapterAt,
+      waitsForChapter: waitsForChapter ?? this.waitsForChapter,
     );
   }
 
@@ -3597,6 +3708,12 @@ class LibraryEntriesCompanion extends UpdateCompanion<LibraryEntryRow> {
     if (completedAt.present) {
       map['completed_at'] = Variable<DateTime>(completedAt.value);
     }
+    if (newChapterAt.present) {
+      map['new_chapter_at'] = Variable<DateTime>(newChapterAt.value);
+    }
+    if (waitsForChapter.present) {
+      map['waits_for_chapter'] = Variable<bool>(waitsForChapter.value);
+    }
     return map;
   }
 
@@ -3610,7 +3727,9 @@ class LibraryEntriesCompanion extends UpdateCompanion<LibraryEntryRow> {
           ..write('lockSource: $lockSource, ')
           ..write('addedAt: $addedAt, ')
           ..write('statusChangedAt: $statusChangedAt, ')
-          ..write('completedAt: $completedAt')
+          ..write('completedAt: $completedAt, ')
+          ..write('newChapterAt: $newChapterAt, ')
+          ..write('waitsForChapter: $waitsForChapter')
           ..write(')'))
         .toString();
   }
@@ -8449,6 +8568,8 @@ typedef $$LibraryEntriesTableCreateCompanionBuilder =
       Value<DateTime> addedAt,
       Value<DateTime?> statusChangedAt,
       Value<DateTime?> completedAt,
+      Value<DateTime?> newChapterAt,
+      Value<bool?> waitsForChapter,
     });
 typedef $$LibraryEntriesTableUpdateCompanionBuilder =
     LibraryEntriesCompanion Function({
@@ -8460,6 +8581,8 @@ typedef $$LibraryEntriesTableUpdateCompanionBuilder =
       Value<DateTime> addedAt,
       Value<DateTime?> statusChangedAt,
       Value<DateTime?> completedAt,
+      Value<DateTime?> newChapterAt,
+      Value<bool?> waitsForChapter,
     });
 
 final class $$LibraryEntriesTableReferences
@@ -8550,6 +8673,16 @@ class $$LibraryEntriesTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<DateTime> get newChapterAt => $composableBuilder(
+    column: $table.newChapterAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get waitsForChapter => $composableBuilder(
+    column: $table.waitsForChapter,
+    builder: (column) => ColumnFilters(column),
+  );
+
   $$TitlesTableFilterComposer get titleId {
     final $$TitlesTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -8636,6 +8769,16 @@ class $$LibraryEntriesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<DateTime> get newChapterAt => $composableBuilder(
+    column: $table.newChapterAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get waitsForChapter => $composableBuilder(
+    column: $table.waitsForChapter,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$TitlesTableOrderingComposer get titleId {
     final $$TitlesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -8715,6 +8858,16 @@ class $$LibraryEntriesTableAnnotationComposer
 
   GeneratedColumn<DateTime> get completedAt => $composableBuilder(
     column: $table.completedAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get newChapterAt => $composableBuilder(
+    column: $table.newChapterAt,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get waitsForChapter => $composableBuilder(
+    column: $table.waitsForChapter,
     builder: (column) => column,
   );
 
@@ -8803,6 +8956,8 @@ class $$LibraryEntriesTableTableManager
                 Value<DateTime> addedAt = const Value.absent(),
                 Value<DateTime?> statusChangedAt = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
+                Value<DateTime?> newChapterAt = const Value.absent(),
+                Value<bool?> waitsForChapter = const Value.absent(),
               }) => LibraryEntriesCompanion(
                 titleId: titleId,
                 status: status,
@@ -8812,6 +8967,8 @@ class $$LibraryEntriesTableTableManager
                 addedAt: addedAt,
                 statusChangedAt: statusChangedAt,
                 completedAt: completedAt,
+                newChapterAt: newChapterAt,
+                waitsForChapter: waitsForChapter,
               ),
           createCompanionCallback:
               ({
@@ -8823,6 +8980,8 @@ class $$LibraryEntriesTableTableManager
                 Value<DateTime> addedAt = const Value.absent(),
                 Value<DateTime?> statusChangedAt = const Value.absent(),
                 Value<DateTime?> completedAt = const Value.absent(),
+                Value<DateTime?> newChapterAt = const Value.absent(),
+                Value<bool?> waitsForChapter = const Value.absent(),
               }) => LibraryEntriesCompanion.insert(
                 titleId: titleId,
                 status: status,
@@ -8832,6 +8991,8 @@ class $$LibraryEntriesTableTableManager
                 addedAt: addedAt,
                 statusChangedAt: statusChangedAt,
                 completedAt: completedAt,
+                newChapterAt: newChapterAt,
+                waitsForChapter: waitsForChapter,
               ),
           withReferenceMapper: (p0) => p0
               .map(

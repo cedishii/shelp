@@ -15,7 +15,10 @@ abstract interface class Source {
   Future<SeriesDetails> details(String seriesKey);
 
   /// All chapters of a series, in the order the source lists them.
-  Future<List<ChapterInfo>> chapters(String seriesKey);
+  ///
+  /// A source may answer from memory. With [fresh] it asks the site again, to
+  /// find chapters that came out since.
+  Future<List<ChapterInfo>> chapters(String seriesKey, {bool fresh = false});
 
   /// The page images of one chapter, in reading order.
   Future<List<PageImage>> pages(String seriesKey, String chapterKey);

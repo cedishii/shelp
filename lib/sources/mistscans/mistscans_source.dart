@@ -109,7 +109,10 @@ class MistScansSource implements Source {
   }
 
   @override
-  Future<List<ChapterInfo>> chapters(String seriesKey) async {
+  Future<List<ChapterInfo>> chapters(
+    String seriesKey, {
+    bool fresh = false,
+  }) async {
     final doc = await _page('$_base/$seriesKey', waitFor: _chapterLink);
     final list = doc.querySelector('#chapters-list');
     if (list == null) throw SourceChanged(id, 'No chapter list on the page');

@@ -1,6 +1,6 @@
 import 'package:drift/drift.dart';
 
-// Schema v1. Documented in docs/DATABASE.md; keep the two in step.
+// Schema v2. Documented in docs/DATABASE.md; keep the two in step.
 
 /// Reading status of a title. Bookmarked is a separate flag.
 enum ReadingStatus { reading, onHold, dropped, completed }
@@ -110,6 +110,14 @@ class LibraryEntries extends Table {
   DateTimeColumn get addedAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get statusChangedAt => dateTime().nullable()();
   DateTimeColumn get completedAt => dateTime().nullable()();
+
+  /// When a new chapter brought the title back to Reading; null once the user
+  /// opens a chapter or moves the title. Since v2.
+  DateTimeColumn get newChapterAt => dateTime().nullable()();
+
+  /// For a bookmarked title: true when the user had read everything and waits
+  /// for more, false when it was set aside, null when not known yet. Since v2.
+  BoolColumn get waitsForChapter => boolean().nullable()();
 
   @override
   Set<Column> get primaryKey => {titleId};

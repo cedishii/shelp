@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../data/repos/providers.dart';
 import '../features/archive/archive_screen.dart';
 import '../features/bookmarks/bookmarks_screen.dart';
 import '../features/discover/discover_screen.dart';
@@ -68,16 +71,16 @@ final routerProvider = Provider<GoRouter>((ref) {
 });
 
 /// The four-tab frame. Each tab keeps its own navigation stack and state.
-class AppShell extends StatefulWidget {
+class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key, required this.shell});
 
   final StatefulNavigationShell shell;
 
   @override
-  State<AppShell> createState() => _AppShellState();
+  ConsumerState<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell>
+class _AppShellState extends ConsumerState<AppShell>
     with SingleTickerProviderStateMixin {
   /// A short fade when the tab changes, instead of a hard cut.
   late final _fade = AnimationController(
@@ -86,16 +89,42 @@ class _AppShellState extends State<AppShell>
     value: 1,
   );
 
+  late final AppLifecycleListener _lifecycle;
+
+  /// The Library tab's place in the bar.
+  static const _library = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _checkNewChapters);
+    _checkNewChapters();
+  }
+
+  /// Looks for new chapters of the titles that wait in Bookmarks. Asks the
+  /// sites at most once an hour, however often this is called. A site that
+  /// does not answer is left for next time without a word.
+  void _checkNewChapters() {
+    unawaited(
+      ref
+          .read(newChaptersProvider)
+          .check()
+          .then<void>((_) {}, onError: (Object _) {}),
+    );
+  }
+
   @override
   void didUpdateWidget(AppShell old) {
     super.didUpdateWidget(old);
     if (old.shell.currentIndex != widget.shell.currentIndex) {
       _fade.forward(from: 0.3);
+      if (widget.shell.currentIndex == _library) _checkNewChapters();
     }
   }
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _fade.dispose();
     super.dispose();
   }

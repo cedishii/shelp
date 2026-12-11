@@ -76,3 +76,13 @@ All automated tests run headless (no app window, no synthetic input).
 `flutter analyze` and `flutter test` must pass before any commit.
 
 Database tests use an in-memory SQLite through `NativeDatabase.memory()`. Widget tests override `sharedPrefsProvider` and, where needed, `sourceRegistryProvider` with fakes; see `test/app/shell_test.dart`.
+
+## New chapters
+
+`NewChapters` (`data/repos/new_chapters.dart`) asks for the chapter list of every title that waits in Bookmarks, on the site it was last read on.
+
+- It runs when the app opens, returns to the front, or Library is opened; each title at most once an hour (`source_entries.chapters_fetched_at`). Pulling down asks again after a minute. There is no background work: nothing is checked while shelp is closed.
+- Sites are asked side by side, one title at a time on each. A site that wants verification, limits requests or is unreachable is left alone for the rest of the round.
+- The title returns when the chapter after the last one read exists and is not locked, so an early-access chapter counts once it opens.
+- `Source.chapters(fresh: true)` skips a source's own memory. Only Asura keeps one.
+- Titles bookmarked by hand, or before v2, are judged on their first check: waiting if they were read to the end, or if the next chapter came out on or after the day they were last read.

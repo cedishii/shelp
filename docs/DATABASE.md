@@ -2,7 +2,7 @@
 
 Status: **approved 2026-12-07.**
 
-SQLite through Drift, WAL mode, foreign keys on. Schema version starts at 1; every change is a numbered Drift migration with a test.
+SQLite through Drift, WAL mode, foreign keys on. Schema version is 2 (v2, 2026-12-11: two columns on `library_entries`); every change is a numbered Drift migration with a test.
 
 ## Tables
 
@@ -79,6 +79,8 @@ One row per title the user has touched.
 | `preferred_source_entry_id` NULL | |
 | `lock_source` BOOL | keep prev/next on the preferred source |
 | `added_at`, `status_changed_at`, `completed_at` | |
+| `new_chapter_at` NULL | v2. When a new chapter brought the title back to Reading; cleared when a chapter is opened or the title is moved |
+| `waits_for_chapter` NULL | v2. For a bookmarked title: true = read to the end and waiting, false = set aside, NULL = not judged yet |
 
 `status` and `bookmarked` are separate columns so a title can be bookmarked and later started without losing either fact, and changing status never touches history.
 

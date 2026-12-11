@@ -410,6 +410,23 @@ void main() {
       expect(browser.requests, hasLength(1));
     });
 
+    test('a fresh list is read from the site again', () async {
+      browser.pages['$chapterBase/39.5'] = readerPage(numbers: [40, 39.5]);
+      http.pages['https://asurascans.com/browse?search=ashen+crown'] =
+          browsePage([series('ashen-crown', 'Ashen Crown')]);
+      await seeListing();
+      expect(await source.chapters('ashen-crown'), hasLength(2));
+
+      browser.pages['$chapterBase/39.5'] = readerPage(numbers: [41, 40, 39.5]);
+      final fresh = await source.chapters('ashen-crown', fresh: true);
+      expect(fresh.first.key, '41');
+      // The listing is asked for again too: it says what is still locked.
+      expect(http.requests.last.toString(), contains('search=ashen+crown'));
+      // And the fresh list is the one kept.
+      expect(await source.chapters('ashen-crown'), hasLength(3));
+      expect(browser.requests, hasLength(2));
+    });
+
     test(
       'when the newest free chapter is gone, the first chapter is tried',
       () async {

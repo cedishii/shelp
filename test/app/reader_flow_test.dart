@@ -174,6 +174,58 @@ void main() {
     expect(find.widgetWithText(OutlinedButton, 'Reading'), findsNothing);
   });
 
+  testWidgets('a new chapter brings a title back, and Continue opens it', (
+    tester,
+  ) async {
+    final source = _source();
+    await pumpApp(tester, registry: SourceRegistry([source]));
+    await _openTitle(tester);
+    await tester.scrollUntilVisible(find.text('Chapter 2'), 200);
+    await tester.tap(find.text('Chapter 2'));
+    await _wait(tester);
+    await tester.drag(
+      find.byType(ScrollablePositionedList),
+      const Offset(0, -5000),
+    );
+    await _wait(tester);
+    await tester.tap(find.text('Back to the title'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    // Chapter 3 leaves early access.
+    source.chapterList = const [
+      ChapterInfo(key: '3', numberText: 'Chapter 3', number: 3),
+      ChapterInfo(key: '2', numberText: 'Chapter 2', number: 2),
+      ChapterInfo(key: '1', numberText: 'Chapter 1', number: 1),
+    ];
+    await tester.tap(find.text('Bookmarks'));
+    await tester.pumpAndSettle();
+    await tester.fling(find.text('Ashen Crown'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('1 title has a new chapter. It is in Reading.'),
+      findsOneWidget,
+    );
+    expect(find.text('No bookmarks yet'), findsOneWidget);
+
+    await tester.tap(find.text('Library'));
+    await tester.pumpAndSettle();
+    expect(find.text('New chapter'), findsOneWidget);
+    await tester.tap(find.text('Ashen Crown'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue Chapter 3'));
+    await _wait(tester);
+    expect(find.text('Page 1 of 3'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('New chapter'), findsNothing);
+    expect(find.text('Recently viewed'), findsOneWidget);
+  });
+
   testWidgets('the chapter list in the reader jumps to another chapter', (
     tester,
   ) async {

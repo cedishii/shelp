@@ -108,7 +108,10 @@ class MgekoSource implements Source {
   }
 
   @override
-  Future<List<ChapterInfo>> chapters(String seriesKey) async {
+  Future<List<ChapterInfo>> chapters(
+    String seriesKey, {
+    bool fresh = false,
+  }) async {
     final doc = await _page('${_seriesUrl(seriesKey)}all-chapters/');
     final out = <ChapterInfo>[];
     final seen = <String>{};

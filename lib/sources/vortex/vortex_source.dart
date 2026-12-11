@@ -86,7 +86,10 @@ class VortexSource implements Source {
   }
 
   @override
-  Future<List<ChapterInfo>> chapters(String seriesKey) async {
+  Future<List<ChapterInfo>> chapters(
+    String seriesKey, {
+    bool fresh = false,
+  }) async {
     final page = await _get(_seriesUrl(seriesKey));
     const marker = 'initialChapters:';
     final start = page.indexOf(marker);

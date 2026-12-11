@@ -182,6 +182,13 @@ class _Body extends ConsumerWidget {
         ? null
         : all.where((c) => c.number == position.chapterNumber).firstOrNull;
     final first = inReadingOrder(all).where((c) => !c.locked).firstOrNull;
+    // A title that came back for a new chapter was read to the end, so the
+    // new chapter is the one to go on with.
+    final isNew = ref.watch(newChapterProvider(title)).value ?? false;
+    final after = isNew && current != null
+        ? neighboursOf(all, current.key).next
+        : null;
+    final resume = after != null && !after.locked ? after : current;
 
     final header = <Widget>[
       Row(
@@ -217,15 +224,15 @@ class _Body extends ConsumerWidget {
       ),
       if (d != null) ...[
         const SizedBox(height: Gap.l),
-        if (current != null || first != null) ...[
+        if (resume != null || first != null) ...[
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
-              onPressed: () => open(current ?? first!),
+              onPressed: () => open(resume ?? first!),
               icon: const Icon(Icons.play_arrow),
               label: Text(
-                current != null
-                    ? 'Continue ${current.numberText}'
+                resume != null
+                    ? 'Continue ${resume.numberText}'
                     : 'Start reading',
               ),
             ),

@@ -113,7 +113,10 @@ class ManhuaTopSource implements Source {
   }
 
   @override
-  Future<List<ChapterInfo>> chapters(String seriesKey) async {
+  Future<List<ChapterInfo>> chapters(
+    String seriesKey, {
+    bool fresh = false,
+  }) async {
     final out = <ChapterInfo>[];
     final seen = <String>{};
     for (var n = 1; n <= _maxChapterPages; n++) {

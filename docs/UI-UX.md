@@ -29,6 +29,9 @@ How titles move between the lists (user's request, 2026-12-09):
 
 - Starting a chapter puts the title in Reading and takes it out of Bookmarks (a completed title stays in Archive).
 - Finishing the newest chapter that can be read moves the title from Reading to Bookmarks, where it waits for new chapters; the end card says so.
+- When a chapter comes out that can be read, a title waiting this way goes back to Reading with a "New chapter" label, until a chapter of it is opened. Its Continue button opens the new chapter. Titles bookmarked for later or set aside part-way stay in Bookmarks.
+- Reading is ordered: the title read last ("Recently viewed"), then titles with a new chapter, then the rest.
+- Pulling down on Library or Bookmarks looks for new chapters at once and says what it found.
 - Bookmarking a title that is in Reading moves it to Bookmarks. On hold, Dropped and Completed keep their list.
 - Marking a title completed puts it in Archive and takes it out of Bookmarks.
 

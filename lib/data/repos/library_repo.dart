@@ -6,7 +6,18 @@ import '../db/database.dart';
 import '../db/tables.dart';
 
 /// A saved title with the source listing it can be opened from.
-typedef SavedTitle = ({TitleRow title, SourceEntryRow entry});
+///
+/// [newChapter] marks a title that came back to Reading for a new chapter the
+/// user has not opened yet.
+typedef SavedTitle = ({TitleRow title, SourceEntryRow entry, bool newChapter});
+
+/// The order of the Reading list: the title read last, then the ones with a
+/// new chapter, then the rest. [byActivity] has the latest activity first.
+List<SavedTitle> readingOrder(List<SavedTitle> byActivity) {
+  final fresh = byActivity.where((s) => s.newChapter);
+  final others = byActivity.where((s) => !s.newChapter);
+  return [...others.take(1), ...fresh, ...others.skip(1)];
+}
 
 /// What the library already holds, to keep it out of Discover: every listing
 /// of a kept title ("sourceId/key") and every name it goes by, normalized.
@@ -214,6 +225,12 @@ class LibraryRepo {
       final values = LibraryEntriesCompanion(
         bookmarked: Value(bookmarked),
         status: leavesReading ? const Value(null) : const Value.absent(),
+        // Putting away a title whose new chapter was not opened means "not
+        // now", so that chapter must not bring it back.
+        waitsForChapter: Value(
+          bookmarked && row?.newChapterAt != null ? false : null,
+        ),
+        newChapterAt: const Value(null),
         // Bookmarking counts as activity, for the order of the lists.
         statusChangedAt: bookmarked
             ? Value(DateTime.now())
@@ -239,11 +256,13 @@ class LibraryRepo {
       _db.libraryEntries,
     )..where((l) => l.titleId.equals(titleId))).getSingleOrNull();
     if (row?.status == ReadingStatus.completed) return false;
-    if (row?.bookmarked == true && row?.status != ReadingStatus.reading) {
-      return false;
-    }
-    await setBookmarked(titleId, true);
-    return true;
+    final moves =
+        row?.bookmarked != true || row?.status == ReadingStatus.reading;
+    if (moves) await setBookmarked(titleId, true);
+    await (_db.update(_db.libraryEntries)
+          ..where((l) => l.titleId.equals(titleId)))
+        .write(const LibraryEntriesCompanion(waitsForChapter: Value(true)));
+    return moves;
   }
 
   /// The reading status of the title behind this listing; null when it is
@@ -282,6 +301,8 @@ class LibraryRepo {
       statusChangedAt: Value(now),
       completedAt: Value(completed ? now : null),
       bookmarked: completed ? const Value(false) : const Value.absent(),
+      newChapterAt: const Value(null),
+      waitsForChapter: const Value(null),
     );
     final updated = await (_db.update(
       _db.libraryEntries,
@@ -291,6 +312,23 @@ class LibraryRepo {
           .into(_db.libraryEntries)
           .insert(values.copyWith(titleId: Value(titleId)));
     }
+  }
+
+  /// Whether the title behind this listing has a new chapter the user has not
+  /// opened yet.
+  Stream<bool> watchNewChapter(String sourceId, String key) {
+    final query =
+        _db.select(_db.sourceEntries).join([
+          innerJoin(
+            _db.libraryEntries,
+            _db.libraryEntries.titleId.equalsExp(_db.sourceEntries.titleId),
+          ),
+        ])..where(
+          _db.sourceEntries.sourceId.equals(sourceId) &
+              _db.sourceEntries.sourceKey.equals(key) &
+              _db.libraryEntries.newChapterAt.isNotNull(),
+        );
+    return query.watch().map((rows) => rows.isNotEmpty);
   }
 
   /// Titles in any list (Reading, On hold, Dropped, Completed) or
@@ -358,18 +396,25 @@ class LibraryRepo {
           ..orderBy([OrderingTerm.asc(_db.sourceEntries.id)]);
 
     return query.watch().map((rows) {
-      // One row per title: its first source listing.
+      // One row per title: the listing it was last read on, or else its
+      // first one.
       final byTitle = <int, SavedTitle>{};
       final lastActive = <int, DateTime>{};
       for (final row in rows) {
         final title = row.readTable(_db.titles);
-        if (byTitle.containsKey(title.id)) continue;
+        final entry = row.readTable(_db.sourceEntries);
+        final progress = row.readTableOrNull(_db.progress);
+        if (byTitle.containsKey(title.id) &&
+            progress?.sourceEntryId != entry.id) {
+          continue;
+        }
+        final library = row.readTable(_db.libraryEntries);
         byTitle[title.id] = (
           title: title,
-          entry: row.readTable(_db.sourceEntries),
+          entry: entry,
+          newChapter: library.newChapterAt != null,
         );
-        final library = row.readTable(_db.libraryEntries);
-        final read = row.readTableOrNull(_db.progress)?.updatedAt;
+        final read = progress?.updatedAt;
         lastActive[title.id] = [
           library.addedAt,
           ?library.statusChangedAt,

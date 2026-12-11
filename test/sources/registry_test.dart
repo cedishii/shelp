@@ -45,7 +45,7 @@ class FakeSource implements Source {
   SourceException? failure;
 
   /// The full chapter list every series of this source has.
-  final List<ChapterInfo> chapterList;
+  List<ChapterInfo> chapterList;
 
   /// When set, asking for the chapter list fails with it.
   SourceException? chapterFailure;
@@ -54,6 +54,7 @@ class FakeSource implements Source {
   final List<PageImage> pageList;
 
   int browseCalls = 0;
+  int chapterCalls = 0;
 
   @override
   Future<Paged<SeriesSummary>> browse(BrowseRequest request) async {
@@ -100,7 +101,11 @@ class FakeSource implements Source {
   }
 
   @override
-  Future<List<ChapterInfo>> chapters(String seriesKey) async {
+  Future<List<ChapterInfo>> chapters(
+    String seriesKey, {
+    bool fresh = false,
+  }) async {
+    chapterCalls++;
     if (chapterFailure != null) throw chapterFailure!;
     return chapterList;
   }

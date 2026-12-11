@@ -97,3 +97,10 @@ Newest first. One entry per working session: what changed, what was decided, wha
   - The first card in Reading has a boxed "Recently viewed" label.
   - Search follows typing: three characters, a 450 ms pause, previous results kept while the next load.
   - 165 tests pass, analyzer clean.
+
+## 2026-12-11
+
+- User request: a caught-up title goes back to Reading when a new chapter comes out, shown after the recently viewed title and before the rest. Built; rules in UI-UX.md, mechanism in TECHNICAL.md.
+  - Schema v2 (two columns), with a migration test on a v1 file.
+  - Library cards open the site the title was last read on, where the new chapter is.
+  - 176 tests pass, analyzer clean. Not yet run on a phone.

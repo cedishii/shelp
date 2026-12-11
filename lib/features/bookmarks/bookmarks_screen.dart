@@ -20,11 +20,12 @@ class BookmarksScreen extends ConsumerWidget {
         Expanded(
           child: SavedTitles(
             titles: ref.watch(bookmarksProvider),
+            onRefresh: () => checkNewChapters(context, ref),
             onRetry: () => ref.invalidate(bookmarksProvider),
             empty: const EmptyPanel(
               icon: Icons.bookmark_border,
               title: 'No bookmarks yet',
-              message: 'Bookmark a title to save it for later. Bookmarks are separate from what you are reading.',
+              message: 'Bookmark a title to save it for later. Titles you are caught up on also wait here, and go back to Reading when a new chapter is out.',
             ),
           ),
         ),

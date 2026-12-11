@@ -22,7 +22,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   static const _empty = {
     ReadingStatus.reading: (
       'Nothing in progress',
-      'Open a title and tap Add to library. Once the reader is built, starting a chapter will add it here by itself.',
+      'Start a chapter and its title shows up here. Titles you are caught up on wait in Bookmarks and come back when a new chapter is out.',
     ),
     ReadingStatus.onHold: (
       'Nothing on hold',
@@ -67,10 +67,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         Expanded(
           child: SavedTitles(
             titles: ref.watch(libraryListProvider(_segment)),
-            // Reading is ordered by when each title was last read.
-            firstBadge: _segment == ReadingStatus.reading
-                ? 'Recently viewed'
-                : null,
+            readingList: _segment == ReadingStatus.reading,
+            onRefresh: () => checkNewChapters(context, ref),
             onRetry: () => ref.invalidate(libraryListProvider(_segment)),
             empty: EmptyPanel(
               icon: Icons.collections_bookmark_outlined,
