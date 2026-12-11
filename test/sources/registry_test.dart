@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shelp/data/net/source_browser.dart';
 import 'package:shelp/data/net/source_http.dart';
@@ -53,6 +55,9 @@ class FakeSource implements Source {
   /// The pages every chapter of this source has.
   final List<PageImage> pageList;
 
+  /// While set and not completed, details and chapter lists do not answer.
+  Completer<void>? gate;
+
   int browseCalls = 0;
   int chapterCalls = 0;
 
@@ -75,6 +80,7 @@ class FakeSource implements Source {
 
   @override
   Future<SeriesDetails> details(String seriesKey) async {
+    await gate?.future;
     final s = series.firstWhere(
       (s) => s.key == seriesKey,
       orElse: () => throw SourceNotFound(info.id, seriesKey),
@@ -106,6 +112,7 @@ class FakeSource implements Source {
     bool fresh = false,
   }) async {
     chapterCalls++;
+    await gate?.future;
     if (chapterFailure != null) throw chapterFailure!;
     return chapterList;
   }

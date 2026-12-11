@@ -37,7 +37,7 @@ void main() {
     checker = NewChapters(
       db,
       () => [site],
-      onFound: (s, k) => found.add('$s/$k'),
+      onFound: (s, k, _) async => found.add('$s/$k'),
       clock: () => now,
     );
   });
@@ -86,6 +86,18 @@ void main() {
     // Opening a chapter clears the mark; finishing it starts over.
     await read('a', 3);
     expect((await inReading()).single.newChapter, isFalse);
+  });
+
+  test('a check set aside for the user is not counted as failing', () async {
+    await library.caughtUp(await read('a', 2));
+    site.chapterFailure = const SetAside('one');
+    final result = await checker.check();
+    expect(result.failed, 0);
+
+    // Not held back for an hour like a site that failed.
+    site.chapterFailure = null;
+    site.chapterList = [_ch(3), _ch(2), _ch(1)];
+    expect((await checker.check()).found, 1);
   });
 
   test('a locked chapter counts once it opens', () async {

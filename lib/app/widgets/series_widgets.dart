@@ -169,9 +169,47 @@ class SeriesGrid extends StatelessWidget {
       title: 'Verification needed',
       message: 'This source wants a quick browser check before it will show this page.',
     ),
+    SourceOffline(reason: OfflineReason.noInternet) => (
+      title: 'No internet connection',
+      message: 'Your phone is not connected. Check Wi-Fi or mobile data.',
+    ),
+    SourceOffline(reason: OfflineReason.addressNotFound) => (
+      title: 'Could not find the site',
+      message:
+          'Its address did not resolve. You may be offline, or this network '
+          'may block the site.',
+    ),
+    SourceOffline(reason: OfflineReason.timedOut) => (
+      title: 'The site took too long',
+      message:
+          'It did not answer in time. The site or the connection is slow '
+          'right now.',
+    ),
+    SourceOffline(reason: OfflineReason.cut) => (
+      title: 'The connection was cut',
+      message:
+          'The site or this network closed the connection. Some networks '
+          'block certain sites.',
+    ),
+    SourceOffline(reason: OfflineReason.insecure) => (
+      title: 'The connection was not secure',
+      message:
+          'Something on this network got in the way, such as a Wi-Fi sign-in '
+          'page. Open a browser to check.',
+    ),
+    SourceOffline(reason: OfflineReason.siteError) => (
+      title: 'The site has a problem',
+      message:
+          'It answered with an error (${error.detail ?? 'server error'}). '
+          'This is on the site\'s side.',
+    ),
     SourceOffline() => (
       title: 'Could not reach the source',
       message: 'Check your connection and try again.',
+    ),
+    SetAside() => (
+      title: 'Not loaded yet',
+      message: 'Another page went first. Try again.',
     ),
     RateLimited() => (
       title: 'Too many requests',
@@ -192,6 +230,55 @@ class SeriesGrid extends StatelessWidget {
   };
 }
 
+/// Whether a failure may pass by itself, so asking again later is worth it.
+/// A verification, a changed site or a missing page stay as they are.
+bool worthRetrying(Object error) => switch (error) {
+  SourceOffline() || RateLimited() || SetAside() => true,
+  SourceException() => false,
+  _ => true,
+};
+
+/// Asks again when the user comes back to the app, for a failure that may
+/// have passed meanwhile, such as a dropped connection.
+class RetryOnResume extends StatefulWidget {
+  const RetryOnResume({
+    super.key,
+    required this.error,
+    required this.onRetry,
+    required this.child,
+  });
+
+  final Object error;
+  final VoidCallback onRetry;
+  final Widget child;
+
+  @override
+  State<RetryOnResume> createState() => _RetryOnResumeState();
+}
+
+class _RetryOnResumeState extends State<RetryOnResume> {
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _resumed);
+  }
+
+  void _resumed() {
+    if (worthRetrying(widget.error)) widget.onRetry();
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
 /// Full-area failure with a retry button.
 class FailurePanel extends StatelessWidget {
   const FailurePanel({super.key, required this.error, required this.onRetry});
@@ -202,12 +289,16 @@ class FailurePanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final f = describeFailure(error);
-    return EmptyPanel(
-      icon: Icons.cloud_off_outlined,
-      title: f.title,
-      message: f.message,
-      actionLabel: 'Try again',
-      onAction: onRetry,
+    return RetryOnResume(
+      error: error,
+      onRetry: onRetry,
+      child: EmptyPanel(
+        icon: Icons.cloud_off_outlined,
+        title: f.title,
+        message: f.message,
+        actionLabel: 'Try again',
+        onAction: onRetry,
+      ),
     );
   }
 }

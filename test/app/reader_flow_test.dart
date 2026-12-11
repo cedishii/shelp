@@ -1,6 +1,15 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
+import 'package:shelp/data/db/database.dart';
+import 'package:shelp/data/repos/library_repo.dart';
+import 'package:shelp/data/repos/reading_repo.dart';
+import 'package:shelp/data/repos/saved_listings.dart';
+import 'package:shelp/sources/api/exceptions.dart';
 import 'package:shelp/sources/api/models.dart';
 import 'package:shelp/sources/api/registry.dart';
 
@@ -14,6 +23,12 @@ const _series = [
     url: 'https://alpha.test/ashen-crown',
   ),
 ];
+
+const _details = SeriesDetails(
+  key: 'ashen-crown',
+  name: 'Ashen Crown',
+  url: 'https://alpha.test/ashen-crown',
+);
 
 const _chapters = [
   ChapterInfo(key: '3', numberText: 'Chapter 3', number: 3, locked: true),
@@ -315,5 +330,125 @@ void main() {
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
     expect(find.text('Continue Chapter 1'), findsOneWidget);
+  });
+
+  group('while the site has not answered', () {
+    late AppDatabase db;
+    setUp(
+      () => db = AppDatabase(
+        DatabaseConnection(
+          NativeDatabase.memory(),
+          closeStreamsSynchronously: true,
+        ),
+      ),
+    );
+    tearDown(() => db.close());
+
+    /// Stopped in chapter 1 on an earlier day.
+    Future<void> stoppedInChapter1() async {
+      await LibraryRepo(db).ensureTitle('alpha', 'Alpha Scans', _details);
+      final reading = ReadingRepo(db);
+      await reading.startReading('alpha', 'ashen-crown');
+      await reading.savePosition(
+        sourceId: 'alpha',
+        seriesKey: 'ashen-crown',
+        chapter: _chapters.last,
+        pageIndex: 1,
+        pageOffset: 0,
+        pageCount: 3,
+      );
+    }
+
+    Future<void> saveCopies(List<ChapterInfo> chapters) async {
+      final saved = SavedListings(db);
+      await saved.saveDetails('alpha', 'ashen-crown', _details);
+      await saved.saveChapters('alpha', 'ashen-crown', chapters);
+    }
+
+    Future<void> openFromLibrary(WidgetTester tester) async {
+      await tester.tap(find.text('Library'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ashen Crown').first);
+      await _wait(tester);
+    }
+
+    testWidgets('Continue is there from the saved place alone', (tester) async {
+      await stoppedInChapter1();
+      final source = _source()..gate = Completer();
+      await pumpApp(tester, registry: SourceRegistry([source]), db: db);
+      await openFromLibrary(tester);
+      expect(find.text('Continue Chapter 1'), findsOneWidget);
+
+      source.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Continue Chapter 1'), findsOneWidget);
+      expect(find.text('3 chapters'), findsOneWidget);
+    });
+
+    testWidgets('the saved list shows and a chapter opens from it', (
+      tester,
+    ) async {
+      await stoppedInChapter1();
+      await saveCopies(_chapters);
+      final source = _source()..gate = Completer();
+      await pumpApp(tester, registry: SourceRegistry([source]), db: db);
+      await openFromLibrary(tester);
+      expect(find.text('3 chapters'), findsOneWidget);
+      expect(find.text('Checking for new chapters'), findsOneWidget);
+
+      await tester.tap(find.text('Continue Chapter 1'));
+      await _wait(tester);
+      expect(find.text('Page 2 of 3'), findsOneWidget);
+      source.gate!.complete();
+      await _wait(tester);
+    });
+
+    testWidgets('an old saved list does not count as caught up', (
+      tester,
+    ) async {
+      await stoppedInChapter1();
+      await saveCopies([_chapters.last]);
+      final source = _source()..gate = Completer();
+      await pumpApp(tester, registry: SourceRegistry([source]), db: db);
+      await openFromLibrary(tester);
+      await tester.tap(find.text('Continue Chapter 1'));
+      await _wait(tester);
+      await tester.drag(
+        find.byType(ScrollablePositionedList),
+        const Offset(0, -5000),
+      );
+      await _wait(tester);
+      expect(find.text('End of Chapter 1'), findsOneWidget);
+      expect(find.text('Next chapter'), findsNothing);
+
+      // The site knows chapter 2.
+      source.gate!.complete();
+      await _wait(tester);
+      expect(find.text('Next chapter'), findsOneWidget);
+      expect(
+        find.text('Moved to Bookmarks, where it waits for new chapters.'),
+        findsNothing,
+      );
+    });
+
+    testWidgets('a failing site leaves the saved copy in place', (
+      tester,
+    ) async {
+      await stoppedInChapter1();
+      await saveCopies(_chapters);
+      final source = _source()..chapterFailure = const SourceOffline('alpha');
+      await pumpApp(tester, registry: SourceRegistry([source]), db: db);
+      await openFromLibrary(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Continue Chapter 1'), findsOneWidget);
+      expect(find.text('Could not check for new chapters'), findsOneWidget);
+
+      source.chapterFailure = null;
+      await tester.ensureVisible(find.text('Try again'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('Could not check for new chapters'), findsNothing);
+    });
   });
 }

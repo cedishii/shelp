@@ -157,6 +157,42 @@ class SeriesDetails {
   /// The newest few chapters, when the listing already carries them. The full
   /// list comes from [Source.chapters].
   final List<ChapterInfo> previewChapters;
+
+  Map<String, Object?> toJson() => {
+    'key': key,
+    'name': name,
+    'url': url,
+    'alternativeNames': alternativeNames,
+    'coverUrl': coverUrl,
+    'description': description,
+    'author': author,
+    'artist': artist,
+    'type': type,
+    'status': status,
+    'genres': genres,
+    'chapterCount': chapterCount,
+    'previewChapters': [for (final c in previewChapters) c.toJson()],
+  };
+
+  factory SeriesDetails.fromJson(Map<String, Object?> json) => SeriesDetails(
+    key: json['key']! as String,
+    name: json['name']! as String,
+    url: json['url']! as String,
+    alternativeNames: ((json['alternativeNames'] as List?) ?? const [])
+        .cast<String>(),
+    coverUrl: json['coverUrl'] as String?,
+    description: json['description'] as String?,
+    author: json['author'] as String?,
+    artist: json['artist'] as String?,
+    type: json['type'] as String?,
+    status: json['status'] as String?,
+    genres: ((json['genres'] as List?) ?? const []).cast<String>(),
+    chapterCount: json['chapterCount'] as int?,
+    previewChapters: [
+      for (final c in (json['previewChapters'] as List?) ?? const [])
+        ChapterInfo.fromJson((c as Map).cast<String, Object?>()),
+    ],
+  );
 }
 
 @immutable
@@ -186,6 +222,30 @@ class ChapterInfo {
 
   /// Paid or early-access chapters are listed but never opened.
   final bool locked;
+
+  Map<String, Object?> toJson() => {
+    'key': key,
+    'numberText': numberText,
+    'number': number,
+    'name': name,
+    'volume': volume,
+    'groupName': groupName,
+    'uploadedAt': uploadedAt?.toIso8601String(),
+    'locked': locked,
+  };
+
+  factory ChapterInfo.fromJson(Map<String, Object?> json) => ChapterInfo(
+    key: json['key']! as String,
+    numberText: json['numberText']! as String,
+    number: (json['number'] as num?)?.toDouble(),
+    name: json['name'] as String?,
+    volume: json['volume'] as String?,
+    groupName: json['groupName'] as String?,
+    uploadedAt: json['uploadedAt'] == null
+        ? null
+        : DateTime.tryParse(json['uploadedAt']! as String),
+    locked: json['locked'] == true,
+  );
 }
 
 @immutable

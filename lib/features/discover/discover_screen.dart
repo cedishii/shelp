@@ -168,31 +168,35 @@ class _SectionRow extends ConsumerWidget {
             ),
             error: (error, _) {
               final f = describeFailure(error);
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
-                child: Container(
-                  padding: const EdgeInsets.all(Gap.l),
-                  decoration: BoxDecoration(
-                    color: c.surface,
-                    borderRadius: BorderRadius.circular(Radii.card),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(f.title, style: text.titleMedium),
-                      const SizedBox(height: Gap.xs),
-                      Text(
-                        f.message,
-                        style: text.bodyMedium?.copyWith(color: c.muted),
-                      ),
-                      const SizedBox(height: Gap.m),
-                      FilledButton(
-                        onPressed: () =>
-                            ref.invalidate(sectionProvider(section)),
-                        child: const Text('Try again'),
-                      ),
-                    ],
+              return RetryOnResume(
+                error: error,
+                onRetry: () => ref.invalidate(sectionProvider(section)),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+                  child: Container(
+                    padding: const EdgeInsets.all(Gap.l),
+                    decoration: BoxDecoration(
+                      color: c.surface,
+                      borderRadius: BorderRadius.circular(Radii.card),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(f.title, style: text.titleMedium),
+                        const SizedBox(height: Gap.xs),
+                        Text(
+                          f.message,
+                          style: text.bodyMedium?.copyWith(color: c.muted),
+                        ),
+                        const SizedBox(height: Gap.m),
+                        FilledButton(
+                          onPressed: () =>
+                              ref.invalidate(sectionProvider(section)),
+                          child: const Text('Try again'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               );

@@ -4,6 +4,8 @@ import 'dart:convert';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../sources/api/exceptions.dart';
+import 'net_errors.dart';
+import 'request_lane.dart';
 import 'source_browser.dart';
 
 /// Reads a web view's current page: its title and its HTML.
@@ -35,6 +37,7 @@ class WebViewSourceBrowser implements SourceBrowser {
   WebViewSourceBrowser({
     this.minInterval = const Duration(milliseconds: 900),
     this.timeout = const Duration(seconds: 30),
+    this.backgroundTimeout = const Duration(seconds: 15),
     this.challengeGrace = const Duration(seconds: 8),
   });
 
@@ -42,37 +45,42 @@ class WebViewSourceBrowser implements SourceBrowser {
   final Duration minInterval;
   final Duration timeout;
 
+  /// The same for background pages, which a page the user opens may wait
+  /// behind.
+  final Duration backgroundTimeout;
+
   /// How long a verification page may stay up before the user is asked. Some
   /// checks finish by themselves in a normal browser within a few seconds.
   final Duration challengeGrace;
 
   WebViewController? _view;
-  Future<void> _queue = Future<void>.value();
-  DateTime? _last;
+
+  /// One page at a time, spaced out, the user's pages first.
+  late final _lane = RequestLane(minInterval: minInterval);
+
+  /// Stops the background page loading now, if one is.
+  void Function()? _setAside;
 
   @override
   Future<String> getPage(String sourceId, Uri url, {String? waitFor}) {
-    // One page at a time, spaced out.
-    final result = _queue.then((_) async {
-      final last = _last;
-      if (last != null) {
-        final wait = minInterval - DateTime.now().difference(last);
-        if (wait > Duration.zero) await Future<void>.delayed(wait);
-      }
-      try {
-        return await _load(sourceId, url, waitFor);
-      } finally {
-        _last = DateTime.now();
-      }
-    });
-    _queue = result.then<void>((_) {}, onError: (_) {});
-    return result;
+    final background = isBackgroundRequest;
+    // A page the user waits for does not wait for background work.
+    if (!background) _setAside?.call();
+    return _lane.run(
+      () => _load(sourceId, url, waitFor, background),
+      background: background,
+    );
   }
 
   /// How long to wait for the element asked for with `waitFor`.
   static const _waitForLimit = Duration(seconds: 10);
 
-  Future<String> _load(String sourceId, Uri url, String? waitFor) async {
+  Future<String> _load(
+    String sourceId,
+    Uri url,
+    String? waitFor,
+    bool background,
+  ) async {
     final view = _view ??= WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted);
     final done = Completer<String>();
@@ -81,6 +89,8 @@ class WebViewSourceBrowser implements SourceBrowser {
     void fail(SourceException e) {
       if (!done.isCompleted) done.completeError(e);
     }
+
+    if (background) _setAside = () => fail(SetAside(sourceId));
 
     await view.setNavigationDelegate(
       NavigationDelegate(
@@ -126,23 +136,46 @@ class WebViewSourceBrowser implements SourceBrowser {
           if (status == 404) fail(SourceNotFound(sourceId, url.toString()));
           if (status == 429) fail(RateLimited(sourceId));
           if (status >= 500 && status != 503) {
-            fail(SourceOffline(sourceId, 'HTTP $status'));
+            fail(
+              SourceOffline.because(
+                OfflineReason.siteError,
+                sourceId,
+                'HTTP $status',
+              ),
+            );
           }
         },
         onWebResourceError: (error) {
           if (error.isForMainFrame != true) return;
-          fail(SourceOffline(sourceId, error.description));
+          final reason = switch (offlineReasonFrom(error.description)) {
+            OfflineReason.unknown => switch (error.errorType) {
+              WebResourceErrorType.hostLookup => OfflineReason.addressNotFound,
+              WebResourceErrorType.timeout => OfflineReason.timedOut,
+              WebResourceErrorType.failedSslHandshake => OfflineReason.insecure,
+              WebResourceErrorType.connect ||
+              WebResourceErrorType.io => OfflineReason.cut,
+              _ => OfflineReason.unknown,
+            },
+            final known => known,
+          };
+          fail(SourceOffline.because(reason, sourceId, error.description));
         },
       ),
     );
 
     try {
       await view.loadRequest(url);
+      final limit = background ? backgroundTimeout : timeout;
       return await done.future.timeout(
-        timeout,
-        onTimeout: () => throw SourceOffline(sourceId, 'Timed out'),
+        limit,
+        onTimeout: () => throw SourceOffline.because(
+          OfflineReason.timedOut,
+          sourceId,
+          'No answer in ${limit.inSeconds} s',
+        ),
       );
     } finally {
+      if (background) _setAside = null;
       grace?.cancel();
       // Leave the page so nothing keeps running in the background.
       await view.setNavigationDelegate(NavigationDelegate());

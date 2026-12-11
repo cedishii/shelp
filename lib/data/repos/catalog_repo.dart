@@ -71,7 +71,13 @@ class CatalogRepo {
   }
 
   /// Forgets every cached listing, so the next read asks the sources again.
-  Future<void> clear() => _db.delete(_db.catalogCache).go();
+  /// Saved titles share the table and stay.
+  Future<void> clear() =>
+      (_db.delete(_db.catalogCache)..where(
+            (c) =>
+                c.section.isIn([for (final s in CatalogSection.values) s.name]),
+          ))
+          .go();
 
   static String _encode(Paged<SeriesSummary> page) => jsonEncode({
     'hasMore': page.hasMore,

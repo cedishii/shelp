@@ -111,6 +111,8 @@ Chapters with no parseable number fall back to a per-chapter row keyed by `chapt
 ### `catalog_cache`
 `source_id`, `section`, `page`, `payload` (JSON), `fetched_at`. Lets Discover open instantly and work offline.
 
+Saved titles share the table: sections `title:<key>` and `chapters:<key>` (page 1) hold the details and chapter list of every title opened. Refreshing Discover leaves them; copies not refreshed for 90 days are dropped.
+
 ## Rules
 
 - Deleting a library entry is a separate, confirmed action. Status changes and unlinking sources never delete `progress` or `chapter_reads`.

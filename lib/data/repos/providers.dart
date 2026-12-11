@@ -10,6 +10,7 @@ import 'catalog_repo.dart';
 import 'library_repo.dart';
 import 'new_chapters.dart';
 import 'reading_repo.dart';
+import 'saved_listings.dart';
 
 final catalogRepoProvider = Provider<CatalogRepo>(
   (ref) => CatalogRepo(
@@ -112,24 +113,71 @@ final searchProvider = FutureProvider.family<SectionResult, String>((
   );
 }, retry: _noRetry);
 
+final savedListingsProvider = Provider<SavedListings>(
+  (ref) => SavedListings(ref.watch(databaseProvider)),
+);
+
+/// The details kept from an earlier visit; null when there are none.
+final savedDetailsProvider = FutureProvider.family<SeriesDetails?, TitleRef>(
+  (ref, title) =>
+      ref.watch(savedListingsProvider).details(title.sourceId, title.key),
+  retry: _noRetry,
+);
+
+/// The chapter list kept from an earlier visit; null when there is none.
+final savedChaptersProvider =
+    FutureProvider.family<List<ChapterInfo>?, TitleRef>(
+      (ref, title) =>
+          ref.watch(savedListingsProvider).chapters(title.sourceId, title.key),
+      retry: _noRetry,
+    );
+
+/// What to show of a title: the site's answer once it is here, and until
+/// then, or when the site fails, the copy kept on the phone.
+T? newestOf<T>(AsyncValue<T> site, AsyncValue<T?> saved) =>
+    site.isLoading || site.hasError ? saved.value ?? site.value : site.value;
+
+/// The details of a title, asked from its site.
 final titleDetailsProvider = FutureProvider.family<SeriesDetails, TitleRef>((
   ref,
   title,
 ) async {
   final source = ref.watch(sourceRegistryProvider).byId(title.sourceId);
   if (source == null) throw SourceNotFound(title.sourceId, 'Unknown source');
-  return source.details(title.key);
+  final listings = ref.watch(savedListingsProvider);
+  final details = await source.details(title.key);
+  await listings.saveDetails(title.sourceId, title.key, details);
+  if (ref.mounted) ref.invalidate(savedDetailsProvider(title));
+  return details;
 }, retry: _noRetry);
 
-/// Every chapter of a title, newest first as the source lists them.
+/// Every chapter of a title, newest first as the source lists them, asked
+/// from its site.
+///
+/// The details go first: some sources read the chapter list with the help of
+/// them, and a site that just failed is not asked a second thing.
 final chaptersProvider = FutureProvider.family<List<ChapterInfo>, TitleRef>((
   ref,
   title,
 ) async {
   final source = ref.watch(sourceRegistryProvider).byId(title.sourceId);
   if (source == null) throw SourceNotFound(title.sourceId, 'Unknown source');
-  return source.chapters(title.key);
+  final listings = ref.watch(savedListingsProvider);
+  await ref.read(titleDetailsProvider(title).future);
+  final chapters = await source.chapters(title.key);
+  await listings.saveChapters(title.sourceId, title.key, chapters);
+  if (ref.mounted) ref.invalidate(savedChaptersProvider(title));
+  return chapters;
 }, retry: _noRetry);
+
+/// Asks the site for a title's chapters again, and for its details too when
+/// those are what failed.
+void askChaptersAgain(WidgetRef ref, TitleRef title) {
+  if (ref.read(titleDetailsProvider(title)).hasError) {
+    ref.invalidate(titleDetailsProvider(title));
+  }
+  ref.invalidate(chaptersProvider(title));
+}
 
 final bookmarkedProvider = StreamProvider.family<bool, TitleRef>(
   (ref, title) =>
@@ -152,9 +200,17 @@ final newChaptersProvider = Provider<NewChapters>(
   (ref) => NewChapters(
     ref.watch(databaseProvider),
     () => ref.read(activeSourcesProvider),
-    // The chapter list read earlier no longer has every chapter.
-    onFound: (sourceId, key) =>
-        ref.invalidate(chaptersProvider((sourceId: sourceId, key: key))),
+    onFound: (sourceId, key, chapters) async {
+      final title = (sourceId: sourceId, key: key);
+      // Kept, so Continue can offer the new chapter without asking again.
+      await ref
+          .read(savedListingsProvider)
+          .saveChapters(sourceId, key, chapters);
+      if (!ref.mounted) return;
+      ref.invalidate(savedChaptersProvider(title));
+      // The chapter list read earlier no longer has every chapter.
+      ref.invalidate(chaptersProvider(title));
+    },
   ),
 );
 

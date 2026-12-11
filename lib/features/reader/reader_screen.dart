@@ -65,6 +65,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   Object? _setupError;
   SeriesDetails? _details;
   ChapterInfo? _chapter;
+  List<ChapterInfo> _chapters = const [];
   ChapterNeighbours _around = (previous: null, next: null);
   int _startPage = 0;
   double _startOffset = 0;
@@ -82,6 +83,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   /// Reaching the end of the newest chapter moved the title to Bookmarks.
   bool _movedToBookmarks = false;
+
+  /// Another chapter was opened from here, so this one no longer decides
+  /// which list the title is in.
+  bool _wentOn = false;
 
   Timer? _saveTimer;
   ({int page, double offset})? _unsaved;
@@ -116,11 +121,21 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   Future<void> _setUp() async {
     setState(() => _setupError = null);
     try {
-      final details = await ref.read(titleDetailsProvider(_title).future);
-      final chapters = await ref.read(chaptersProvider(_title).future);
-      final chapter = chapters
-          .where((c) => c.key == widget.chapterKey)
-          .firstOrNull;
+      // The copies from the last visit are enough to start reading. The site
+      // is asked meanwhile, and its answer comes in through [_listed].
+      final SeriesDetails details =
+          await ref.read(savedDetailsProvider(_title).future) ??
+          await ref.read(titleDetailsProvider(_title).future);
+      ChapterInfo? find(List<ChapterInfo>? list) =>
+          list?.where((c) => c.key == widget.chapterKey).firstOrNull;
+      var chapters =
+          await ref.read(savedChaptersProvider(_title).future) ?? const [];
+      final kept = find(chapters);
+      if (kept == null || kept.locked) {
+        // Not in the copy, or still locked there: the site decides.
+        chapters = await ref.read(chaptersProvider(_title).future);
+      }
+      final chapter = find(chapters);
       if (chapter == null) {
         throw SourceNotFound(widget.sourceId, 'Chapter ${widget.chapterKey}');
       }
@@ -141,11 +156,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         widget.seriesKey,
       );
       if (!mounted) return;
+      final site = ref.read(chaptersProvider(_title));
+      if (!site.isLoading && !site.hasError && find(site.value) != null) {
+        chapters = site.value!;
+      }
       setState(() {
         _details = details;
         _chapter = chapter;
         _titleId = titleId;
-        _around = neighboursOf(chapters, chapter.key);
+        _chapters = chapters;
+        _around = neighboursOf(chapters, widget.chapterKey);
         // Resume inside this chapter only if this is where the user stopped.
         if (position != null &&
             position.sourceId == widget.sourceId &&
@@ -160,6 +180,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     } catch (error) {
       if (mounted) setState(() => _setupError = error);
     }
+  }
+
+  /// The site's own list arrived while reading from the saved one.
+  void _listed(AsyncValue<List<ChapterInfo>> site) {
+    final chapters = site.value;
+    if (_chapter == null || site.isLoading || site.hasError) return;
+    if (chapters == null || !chapters.any((c) => c.key == widget.chapterKey)) {
+      return;
+    }
+    setState(() {
+      _chapters = chapters;
+      _around = neighboursOf(chapters, widget.chapterKey);
+    });
   }
 
   // --- progress ------------------------------------------------------------
@@ -188,9 +221,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   /// At the end of the newest chapter that can be read, the title leaves
   /// Reading and waits in Bookmarks for new chapters.
   Future<void> _checkCaughtUp() async {
-    final next = _around.next;
+    bool more(ChapterInfo? next) => next != null && !next.locked;
     final id = _titleId;
-    if (id == null || (next != null && !next.locked)) return;
+    if (id == null || more(_around.next)) return;
+    // The saved list may be older than the newest chapter, so the site has
+    // the last word. When it cannot be reached the saved list stands; the
+    // check for new chapters brings the title back if there was one.
+    final site = await ref
+        .read(chaptersProvider(_title).future)
+        .then<List<ChapterInfo>?>((c) => c)
+        .catchError((_) => null);
+    if (_wentOn) return;
+    if (site != null && more(neighboursOf(site, widget.chapterKey).next)) {
+      return;
+    }
     final moved = await _library.caughtUp(id).catchError((_) => false);
     if (moved && mounted) setState(() => _movedToBookmarks = true);
   }
@@ -219,6 +263,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   // --- navigation ----------------------------------------------------------
 
   void _open(ChapterInfo chapter) {
+    _wentOn = true;
     _save();
     context.pushReplacement(
       readerPath(widget.sourceId, widget.seriesKey, chapter.key),
@@ -227,14 +272,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   /// Every chapter of the title, to jump to any of them.
   Future<void> _showChapters() async {
-    final chapters = ref.read(chaptersProvider(_title)).value;
     final current = _chapter;
-    if (chapters == null || current == null) return;
+    if (current == null) return;
     final picked = await showModalBottomSheet<ChapterInfo>(
       context: context,
       isScrollControlled: true,
       builder: (context) =>
-          _ChapterSheet(title: _title, chapters: chapters, current: current),
+          _ChapterSheet(title: _title, chapters: _chapters, current: current),
     );
     if (picked != null && mounted && picked.key != current.key) _open(picked);
   }
@@ -267,6 +311,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(chaptersProvider(_title), (_, site) => _listed(site));
     final kind = shelfFor(ref, widget.sourceId, _details?.type);
     final mode = ref.watch(settingsProvider).readerModeFor(kind);
     final chapter = _chapter;
@@ -276,7 +321,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       body = _Failure(
         error: _setupError!,
         onRetry: () {
-          ref.invalidate(chaptersProvider(_title));
+          askChaptersAgain(ref, _title);
           _setUp();
         },
         onVerify: _verify,
@@ -883,32 +928,39 @@ class _Failure extends StatelessWidget {
       ),
       _ => (describeFailure(error).title, describeFailure(error).message),
     };
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(Gap.xxl),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: text.titleLarge?.copyWith(color: Colors.white),
-            ),
-            const SizedBox(height: Gap.s),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: text.bodyMedium?.copyWith(color: Colors.white70),
-            ),
-            const SizedBox(height: Gap.xl),
-            if (error is ChallengeRequired)
-              FilledButton(
-                onPressed: () => onVerify(error, onRetry),
-                child: const Text('Open verification'),
-              )
-            else if (error is! ChapterLocked)
-              FilledButton(onPressed: onRetry, child: const Text('Try again')),
-          ],
+    return RetryOnResume(
+      error: error,
+      onRetry: onRetry,
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(Gap.xxl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: text.titleLarge?.copyWith(color: Colors.white),
+              ),
+              const SizedBox(height: Gap.s),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: text.bodyMedium?.copyWith(color: Colors.white70),
+              ),
+              const SizedBox(height: Gap.xl),
+              if (error is ChallengeRequired)
+                FilledButton(
+                  onPressed: () => onVerify(error, onRetry),
+                  child: const Text('Open verification'),
+                )
+              else if (error is! ChapterLocked)
+                FilledButton(
+                  onPressed: onRetry,
+                  child: const Text('Try again'),
+                ),
+            ],
+          ),
         ),
       ),
     );

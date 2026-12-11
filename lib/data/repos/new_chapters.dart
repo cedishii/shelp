@@ -5,6 +5,7 @@ import '../../sources/api/exceptions.dart';
 import '../../sources/api/models.dart';
 import '../../sources/api/source.dart';
 import '../db/database.dart';
+import '../net/request_lane.dart';
 import '../db/tables.dart';
 import 'reading_repo.dart';
 
@@ -38,8 +39,13 @@ class NewChapters {
   /// The sources that are switched on right now.
   final List<Source> Function() _sources;
 
-  /// Called for each listing that has a new chapter.
-  final void Function(String sourceId, String seriesKey)? onFound;
+  /// Called for each listing that has a new chapter, with its full list.
+  final Future<void> Function(
+    String sourceId,
+    String seriesKey,
+    List<ChapterInfo> chapters,
+  )?
+  onFound;
   final DateTime Function() _now;
 
   /// How long an answer is good for when nobody asked for a check.
@@ -86,14 +92,21 @@ class NewChapters {
       due.entries.map((site) async {
         for (final (i, w) in site.value.indexed) {
           try {
-            final chapters = await sources[site.key]!.chapters(
-              w.entry.sourceKey,
-              fresh: true,
+            // Pages the user opens meanwhile go first.
+            final chapters = await inBackground(
+              () => sources[site.key]!.chapters(w.entry.sourceKey, fresh: true),
             );
             if (await _apply(w, chapters)) {
               found++;
-              onFound?.call(w.entry.sourceId, w.entry.sourceKey);
+              await onFound?.call(
+                w.entry.sourceId,
+                w.entry.sourceKey,
+                chapters,
+              );
             }
+          } on SetAside {
+            // Stopped for the user's own reading: try again next time.
+            break;
           } on SourceException catch (e) {
             _failedAt[w.entry.id] = _now();
             failed++;

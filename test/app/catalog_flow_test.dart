@@ -300,6 +300,45 @@ void main() {
     expect(find.text('Could not load the chapter list'), findsNothing);
   });
 
+  testWidgets('a failed chapter list loads again on return to the app', (
+    tester,
+  ) async {
+    final source = FakeSource(
+      'alpha',
+      'Alpha Scans',
+      series: _series,
+      chapterFailure: const SourceOffline.because(
+        OfflineReason.addressNotFound,
+        'alpha',
+      ),
+    );
+    await pumpApp(tester, registry: SourceRegistry([source]));
+    await tester.tap(find.text('Ashen Crown').first);
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Try again'), 200);
+    expect(find.textContaining('may block the site'), findsOneWidget);
+
+    // The phone is put away, the connection comes back, the user returns.
+    source.chapterFailure = null;
+    await _leaveAndReturn(tester);
+    expect(find.text('Could not load the chapter list'), findsNothing);
+  });
+
+  testWidgets('a verification is not asked again by itself', (tester) async {
+    final source = FakeSource(
+      'alpha',
+      'Alpha Scans',
+      series: _series,
+      chapterFailure: const ChallengeRequired('alpha', url: 'https://a.test'),
+    );
+    await pumpApp(tester, registry: SourceRegistry([source]));
+    await tester.tap(find.text('Ashen Crown').first);
+    await tester.pumpAndSettle();
+    final calls = source.chapterCalls;
+    await _leaveAndReturn(tester);
+    expect(source.chapterCalls, calls);
+  });
+
   testWidgets('a title is added to the library, moved, and sent to Archive', (
     tester,
   ) async {
@@ -377,4 +416,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Nothing finished yet'), findsOneWidget);
   });
+}
+
+Future<void> _leaveAndReturn(WidgetTester tester) async {
+  for (final state in [
+    AppLifecycleState.inactive,
+    AppLifecycleState.hidden,
+    AppLifecycleState.paused,
+    AppLifecycleState.hidden,
+    AppLifecycleState.inactive,
+    AppLifecycleState.resumed,
+  ]) {
+    tester.binding.handleAppLifecycleStateChanged(state);
+  }
+  await tester.pumpAndSettle();
 }

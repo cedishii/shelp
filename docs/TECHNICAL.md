@@ -34,6 +34,10 @@ Status: **approved 2026-12-07.**
 
 The user reported occasional lag. Changes made without a profiler on the phone, aimed at the likeliest causes:
 
+- **Requests to a site run one at a time** (`RequestLane`): per host for plain requests, one lane for all in-app browser pages, 900 ms apart. Work started inside `inBackground` (the check for new chapters) waits behind anything the user opens, gives up after 15 s instead of 30, and a background browser page that is loading is stopped (`SetAside`) when the user opens a page. A set-aside check is tried again next time, not held back for an hour.
+- **Failures say why**: `SourceOffline.reason` tells no connection, address not found (offline or blocked by the network), too slow, connection cut, insecure connection (such as a Wi-Fi sign-in page) and server error apart, from Dart's socket errors and the browser's `net::ERR_` codes (`net_errors.dart`).
+- **Failed pages load again on return to the app** (`RetryOnResume`), for failures that may pass by themselves. A verification, a changed site or a missing page wait for the user.
+- **A title page shows the copy from the last visit first** (`SavedListings`), then the site's answer. `newestOf` picks between the two; a failed refresh leaves the copy in place. The Continue button needs only the saved place, so it does not wait for the site even without a copy. The reader starts from the copies as well. A title counts as caught up only after the site's own list agrees, or the site cannot be reached.
 - **Covers are decoded at the size they are drawn** (`memCacheWidth` from the layout width and pixel ratio). Covers are published at 600 to 1280 pixels wide and shown about 116 wide; decoding them whole made grids stutter and pushed reader pages out of the image memory.
 - **Reader pages wider than the screen are decoded at screen width.** Pages of unknown width are left alone, so a narrow page is never scaled up.
 - **The title page no longer rebuilds while you read.** It sits under the reader and watched the saved position, which changes every second; it now watches only which chapter you are on.

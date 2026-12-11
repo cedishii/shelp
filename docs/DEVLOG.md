@@ -104,3 +104,16 @@ Newest first. One entry per working session: what changed, what was decided, wha
   - Schema v2 (two columns), with a migration test on a v1 file.
   - Library cards open the site the title was last read on, where the new chapter is.
   - 176 tests pass, analyzer clean. Not yet run on a phone.
+
+## 2026-12-12
+
+- User feedback on 1.3.0: the Continue button takes long to appear. It waited for the details and then the full chapter list.
+  - Both are now kept on the phone per title and shown at once while the site is asked again. Details in TECHNICAL.md and DATABASE.md; no schema change.
+  - Without a copy, Continue appears from the saved place alone.
+  - 184 tests pass, analyzer clean. Not yet run on a phone.
+- User agreed to the robustness fixes offered after the mobile-data report.
+  - Pages the user opens go ahead of the background check for new chapters, which gives up sooner and is stopped for them.
+  - Failed pages load again when the user comes back to the app.
+  - Connection errors name their cause. Details in TECHNICAL.md.
+  - 193 tests pass, analyzer clean. Not yet run on a phone.
+- Released 1.3.1 with both changes.

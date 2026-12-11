@@ -34,8 +34,44 @@ final class RateLimited extends SourceException {
   const RateLimited(super.sourceId, [super.detail]);
 }
 
+/// Why a site could not be reached, as far as the phone can tell.
+enum OfflineReason {
+  /// The phone has no working connection.
+  noInternet,
+
+  /// The site's address could not be looked up: offline, or the network
+  /// blocks the site.
+  addressNotFound,
+
+  /// The site did not answer in time.
+  timedOut,
+
+  /// The connection was refused or cut.
+  cut,
+
+  /// The secure connection failed, as on a network with a sign-in page.
+  insecure,
+
+  /// The site answered with a server error.
+  siteError,
+
+  unknown,
+}
+
 final class SourceOffline extends SourceException {
-  const SourceOffline(super.sourceId, [super.detail]);
+  const SourceOffline(super.sourceId, [super.detail])
+    : reason = OfflineReason.unknown;
+
+  const SourceOffline.because(this.reason, String sourceId, [String? detail])
+    : super(sourceId, detail);
+
+  final OfflineReason reason;
+}
+
+/// A background request stopped to let a page the user opened go first.
+/// Nothing is wrong with the site.
+final class SetAside extends SourceException {
+  const SetAside(super.sourceId, [super.detail]);
 }
 
 final class SourceNotFound extends SourceException {

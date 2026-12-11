@@ -1,5 +1,8 @@
 import 'package:dio/dio.dart';
 
+import 'net_errors.dart';
+import 'request_lane.dart';
+
 import '../../sources/api/exceptions.dart';
 
 /// How sources fetch pages in HTTP mode. Pure Dart, so sources can be checked
@@ -40,8 +43,27 @@ SourceException? failureFor(
   }
   if (status == 404) return SourceNotFound(sourceId, url.toString());
   if (status == 429) return RateLimited(sourceId);
-  if (status >= 500) return SourceOffline(sourceId, 'HTTP $status');
+  if (status >= 500) {
+    return SourceOffline.because(
+      OfflineReason.siteError,
+      sourceId,
+      'HTTP $status',
+    );
+  }
   return SourceChanged(sourceId, 'Unexpected HTTP $status for $url');
+}
+
+/// The failure a request that got no answer represents.
+SourceOffline offlineFromDio(String sourceId, DioException e) {
+  final text = '${e.error ?? ''} ${e.message ?? ''}';
+  final reason = switch (e.type) {
+    DioExceptionType.connectionTimeout ||
+    DioExceptionType.sendTimeout ||
+    DioExceptionType.receiveTimeout => OfflineReason.timedOut,
+    DioExceptionType.badCertificate => OfflineReason.insecure,
+    _ => offlineReasonFrom(text),
+  };
+  return SourceOffline.because(reason, sourceId, text.trim());
 }
 
 class DioSourceHttp implements SourceHttp {
@@ -65,17 +87,34 @@ class DioSourceHttp implements SourceHttp {
   /// Shortest gap between two requests to the same host.
   final Duration minInterval;
 
-  final Map<String, Future<void>> _queue = {};
-  final Map<String, DateTime> _lastRequest = {};
+  /// How long a background request may wait for an answer. Shorter than
+  /// the usual limit, since a page the user opens may wait behind it.
+  static const backgroundTimeout = Duration(seconds: 15);
+
+  final Map<String, RequestLane> _lanes = {};
 
   @override
-  Future<String> getText(String sourceId, Uri url) async {
-    await _waitTurn(url.host);
+  Future<String> getText(String sourceId, Uri url) {
+    final background = isBackgroundRequest;
+    final lane = _lanes.putIfAbsent(
+      url.host,
+      () => RequestLane(minInterval: minInterval),
+    );
+    return lane.run(
+      () => _get(sourceId, url, background),
+      background: background,
+    );
+  }
+
+  Future<String> _get(String sourceId, Uri url, bool background) async {
     final Response<String> response;
     try {
-      response = await _dio.getUri<String>(url);
+      response = await _dio.getUri<String>(
+        url,
+        options: background ? Options(receiveTimeout: backgroundTimeout) : null,
+      );
     } on DioException catch (e) {
-      throw SourceOffline(sourceId, e.message ?? e.type.name);
+      throw offlineFromDio(sourceId, e);
     }
     final body = response.data ?? '';
     final failure = failureFor(
@@ -87,20 +126,5 @@ class DioSourceHttp implements SourceHttp {
     );
     if (failure != null) throw failure;
     return body;
-  }
-
-  /// Requests to one host run one after another, spaced by [minInterval].
-  Future<void> _waitTurn(String host) {
-    final previous = _queue[host] ?? Future<void>.value();
-    final mine = previous.then((_) async {
-      final last = _lastRequest[host];
-      if (last != null) {
-        final wait = minInterval - DateTime.now().difference(last);
-        if (wait > Duration.zero) await Future<void>.delayed(wait);
-      }
-      _lastRequest[host] = DateTime.now();
-    });
-    _queue[host] = mine;
-    return mine;
   }
 }

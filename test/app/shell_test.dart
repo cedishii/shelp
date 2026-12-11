@@ -16,6 +16,7 @@ Future<SharedPreferences> pumpApp(
   WidgetTester tester, {
   Map<String, Object> stored = const {},
   SourceRegistry? registry,
+  AppDatabase? db,
 }) async {
   SharedPreferences.setMockInitialValues(stored);
   final prefs = await SharedPreferences.getInstance();
@@ -27,15 +28,17 @@ Future<SharedPreferences> pumpApp(
           registry ?? SourceRegistry([]),
         ),
         databaseProvider.overrideWith((ref) {
+          // A test that brings its own database closes it too.
+          if (db != null) return db;
           // Streams close at once, so no timer outlives the test.
-          final db = AppDatabase(
+          final own = AppDatabase(
             DatabaseConnection(
               NativeDatabase.memory(),
               closeStreamsSynchronously: true,
             ),
           );
-          ref.onDispose(db.close);
-          return db;
+          ref.onDispose(own.close);
+          return own;
         }),
       ],
       child: const ShelpApp(),

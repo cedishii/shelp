@@ -43,12 +43,14 @@ class TitleScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final title = (sourceId: sourceId, key: seriesKey);
     final details = ref.watch(titleDetailsProvider(title));
+    final savedDetails = ref.watch(savedDetailsProvider(title));
+    final shown = newestOf(details, savedDetails);
     final bookmarked = ref.watch(bookmarkedProvider(title)).value ?? false;
     final sourceName =
         ref.watch(sourceRegistryProvider).byId(sourceId)?.info.name ?? sourceId;
 
     Future<void> toggleBookmark() async {
-      final loaded = details.value;
+      final loaded = shown;
       if (loaded == null) return;
       final repo = ref.read(libraryRepoProvider);
       final id = await repo.ensureTitle(sourceId, sourceName, loaded);
@@ -74,26 +76,26 @@ class TitleScreen extends ConsumerWidget {
           ),
         ],
       ),
-      body: details.when(
-        loading: () => _Body(
-          title: title,
-          name: summary?.name ?? '',
-          coverUrl: summary?.coverUrl,
-          sourceName: sourceName,
-          loading: true,
-        ),
-        error: (error, _) => FailurePanel(
-          error: error,
-          onRetry: () => ref.invalidate(titleDetailsProvider(title)),
-        ),
-        data: (d) => _Body(
+      body: switch (shown) {
+        final d? => _Body(
           title: title,
           name: d.name,
           coverUrl: d.coverUrl,
           sourceName: sourceName,
           details: d,
         ),
-      ),
+        null when details.hasError && !details.isLoading => FailurePanel(
+          error: details.error!,
+          onRetry: () => ref.invalidate(titleDetailsProvider(title)),
+        ),
+        null => _Body(
+          title: title,
+          name: summary?.name ?? '',
+          coverUrl: summary?.coverUrl,
+          sourceName: sourceName,
+          loading: true,
+        ),
+      },
     );
   }
 }
@@ -131,14 +133,14 @@ class _Body extends ConsumerWidget {
       if (d?.artist != null) d!.artist!,
     }.join(' · ');
 
-    // Chapters are only asked for once the title itself has loaded.
-    final chapters = d == null ? null : ref.watch(chaptersProvider(title));
-    final all = chapters?.value ?? const <ChapterInfo>[];
+    // The list kept from the last visit shows while the site is asked.
+    final chapters = ref.watch(chaptersProvider(title));
+    final all =
+        newestOf(chapters, ref.watch(savedChaptersProvider(title))) ??
+        const <ChapterInfo>[];
     // Until the full list is here, show the newest few the listing gave us.
     final rows = all.isNotEmpty ? all : (d?.previewChapters ?? const []);
-    final failure = chapters != null && chapters.hasError
-        ? chapters.error
-        : null;
+    final failure = d != null && chapters.hasError ? chapters.error : null;
     final readKeys =
         ref.watch(readKeysProvider(title)).value ?? const <String>{};
     // Only which chapter the user is on matters here. The page within it
@@ -152,6 +154,7 @@ class _Body extends ConsumerWidget {
             sourceId: v.sourceId,
             chapterKey: v.chapterKey,
             chapterNumber: v.chapterNumber,
+            chapterLabel: v.chapterLabel,
           ),
         },
       ),
@@ -184,11 +187,58 @@ class _Body extends ConsumerWidget {
     final first = inReadingOrder(all).where((c) => !c.locked).firstOrNull;
     // A title that came back for a new chapter was read to the end, so the
     // new chapter is the one to go on with.
-    final isNew = ref.watch(newChapterProvider(title)).value ?? false;
+    final newChapter = ref.watch(newChapterProvider(title));
+    final isNew = newChapter.value ?? false;
     final after = isNew && current != null
         ? neighboursOf(all, current.key).next
         : null;
     final resume = after != null && !after.locked ? after : current;
+
+    // The library answers within a frame or two. Waiting for it keeps the
+    // button from saying "Start reading" first and "Continue" after.
+    final placeKnown =
+        !newChapter.isLoading &&
+        ref.watch(readingPositionProvider(title).select((p) => !p.isLoading));
+    final ({String label, VoidCallback onPressed})? go;
+    if (!placeKnown) {
+      go = null;
+    } else if (resume != null) {
+      go = (
+        label: 'Continue ${resume.numberText}',
+        onPressed: () => open(resume),
+      );
+    } else if (first != null) {
+      go = (label: 'Start reading', onPressed: () => open(first));
+    } else if (position != null &&
+        position.sourceId == title.sourceId &&
+        !isNew) {
+      // No chapter list yet, but the place itself is known.
+      go = (
+        label: 'Continue ${position.chapterLabel}',
+        onPressed: () => context.push(
+          readerPath(title.sourceId, title.key, position.chapterKey),
+        ),
+      );
+    } else {
+      go = null;
+    }
+
+    final failureCard = failure == null
+        ? null
+        : _ChaptersFailure(
+            error: failure,
+            saved: all.isNotEmpty,
+            onVerify: failure is ChallengeRequired
+                ? () async {
+                    await context.push(
+                      '/verify',
+                      extra: (url: failure.url, sourceName: sourceName),
+                    );
+                    askChaptersAgain(ref, title);
+                  }
+                : null,
+            onRetry: () => askChaptersAgain(ref, title),
+          );
 
     final header = <Widget>[
       Row(
@@ -222,23 +272,19 @@ class _Body extends ConsumerWidget {
           ),
         ],
       ),
-      if (d != null) ...[
-        const SizedBox(height: Gap.l),
-        if (resume != null || first != null) ...[
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: () => open(resume ?? first!),
-              icon: const Icon(Icons.play_arrow),
-              label: Text(
-                resume != null
-                    ? 'Continue ${resume.numberText}'
-                    : 'Start reading',
-              ),
-            ),
+      const SizedBox(height: Gap.l),
+      if (go != null) ...[
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+            onPressed: go.onPressed,
+            icon: const Icon(Icons.play_arrow),
+            label: Text(go.label),
           ),
-          const SizedBox(height: Gap.s),
-        ],
+        ),
+        const SizedBox(height: Gap.s),
+      ],
+      if (d != null) ...[
         _LibraryActions(title: title, sourceName: sourceName, details: d),
         const SizedBox(height: Gap.s),
         SizedBox(
@@ -291,19 +337,26 @@ class _Body extends ConsumerWidget {
             style: text.bodyMedium?.copyWith(color: c.muted),
           ),
         ],
-        if (rows.isNotEmpty) ...[
-          const SizedBox(height: Gap.xl),
+      ],
+      // Above a saved list, where it is seen; below the few rows otherwise.
+      if (all.isNotEmpty) ?failureCard,
+      if (rows.isNotEmpty) ...[
+        const SizedBox(height: Gap.xl),
+        Text(
+          all.isNotEmpty ? '${all.length} chapters' : 'Latest chapters',
+          style: text.titleMedium,
+        ),
+        if (all.isNotEmpty && chapters.isLoading)
           Text(
-            all.isNotEmpty ? '${all.length} chapters' : 'Latest chapters',
-            style: text.titleMedium,
+            'Checking for new chapters',
+            style: text.bodySmall?.copyWith(color: c.muted),
           ),
-          const SizedBox(height: Gap.xs),
-        ],
+        const SizedBox(height: Gap.xs),
       ],
     ];
 
     final footer = <Widget>[
-      if (chapters != null && chapters.isLoading)
+      if (d != null && all.isEmpty && chapters.isLoading)
         Padding(
           padding: const EdgeInsets.only(top: Gap.l),
           child: Row(
@@ -323,20 +376,7 @@ class _Body extends ConsumerWidget {
             ],
           ),
         ),
-      if (failure != null)
-        _ChaptersFailure(
-          error: failure,
-          onVerify: failure is ChallengeRequired
-              ? () async {
-                  await context.push(
-                    '/verify',
-                    extra: (url: failure.url, sourceName: sourceName),
-                  );
-                  ref.invalidate(chaptersProvider(title));
-                }
-              : null,
-          onRetry: () => ref.invalidate(chaptersProvider(title)),
-        ),
+      if (all.isEmpty) ?failureCard,
     ];
 
     const side = EdgeInsets.symmetric(horizontal: Gap.xl);
@@ -378,6 +418,7 @@ class _ChaptersFailure extends StatelessWidget {
     required this.error,
     required this.onRetry,
     this.onVerify,
+    this.saved = false,
   });
 
   final Object error;
@@ -386,40 +427,49 @@ class _ChaptersFailure extends StatelessWidget {
   /// Set when the source asks for a verification the user can complete.
   final VoidCallback? onVerify;
 
+  /// Whether the list from the last visit is shown instead.
+  final bool saved;
+
   @override
   Widget build(BuildContext context) {
     final c = ShelpColors.of(context);
     final text = Theme.of(context).textTheme;
     final f = describeFailure(error);
-    return Container(
-      margin: const EdgeInsets.only(top: Gap.l),
-      padding: const EdgeInsets.all(Gap.l),
-      decoration: BoxDecoration(
-        color: c.surface,
-        borderRadius: BorderRadius.circular(Radii.card),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            onVerify != null
-                ? 'Verification needed for the chapter list'
-                : 'Could not load the chapter list',
-            style: text.titleMedium,
-          ),
-          const SizedBox(height: Gap.xs),
-          Text(
-            onVerify != null
-                ? 'The source wants a quick browser check. You do it once, then the chapters load.'
-                : '${f.title}. ${f.message}',
-            style: text.bodyMedium?.copyWith(color: c.muted),
-          ),
-          const SizedBox(height: Gap.m),
-          FilledButton(
-            onPressed: onVerify ?? onRetry,
-            child: Text(onVerify != null ? 'Open verification' : 'Try again'),
-          ),
-        ],
+    return RetryOnResume(
+      error: error,
+      onRetry: onRetry,
+      child: Container(
+        margin: const EdgeInsets.only(top: Gap.l),
+        padding: const EdgeInsets.all(Gap.l),
+        decoration: BoxDecoration(
+          color: c.surface,
+          borderRadius: BorderRadius.circular(Radii.card),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              onVerify != null
+                  ? 'Verification needed for the chapter list'
+                  : saved
+                  ? 'Could not check for new chapters'
+                  : 'Could not load the chapter list',
+              style: text.titleMedium,
+            ),
+            const SizedBox(height: Gap.xs),
+            Text(
+              onVerify != null
+                  ? 'The source wants a quick browser check. You do it once, then the chapters load.'
+                  : '${f.title}. ${f.message}',
+              style: text.bodyMedium?.copyWith(color: c.muted),
+            ),
+            const SizedBox(height: Gap.m),
+            FilledButton(
+              onPressed: onVerify ?? onRetry,
+              child: Text(onVerify != null ? 'Open verification' : 'Try again'),
+            ),
+          ],
+        ),
       ),
     );
   }
