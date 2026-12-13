@@ -81,7 +81,7 @@ Based on the reference screenshot's functions, restyled:
 
 - Full screen; one tap shows the chrome.
 - Top: title, chapter, source chip (tap to switch source).
-- Bottom, within reach of the thumb: Previous, Chapters (opens the chapter sheet, with the page count under it) and Next, each a third of the width. Planned: progress scrubber, reader settings.
+- Bottom, within reach of the thumb: Previous, Chapters (opens the chapter sheet, with this chapter and the newest one under it, like "76 - 120") and Next, each a third of the width. On the newest chapter that can be read the two numbers are equal and Next becomes Library, which goes to the Library tab; while a saved list is still being checked with the site, Next is greyed out instead. Planned: progress scrubber, reader settings.
 - Settings sheet: reading mode, direction, page gap, fit, brightness, keep screen on.
 - End of chapter: clear next-chapter card; if the next chapter is missing on this source, it offers other sources that have it.
 

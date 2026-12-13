@@ -129,3 +129,6 @@ Newest first. One entry per working session: what changed, what was decided, wha
   - Found on the way and fixed: going to another chapter brought the system bars back and let the screen sleep, because the old reader closes after the new one opens.
   - 202 tests pass, analyzer clean; checked on the headless emulator.
 - Released 1.4.0.
+- User request: on the newest chapter the reader's Next button becomes Library, and this chapter's number next to the newest one replaces the page count under Chapters, so it is clear why. Built; rules in UI-UX.md.
+  - 204 tests pass, analyzer clean. Not yet run on a phone.
+- Released 1.5.0.

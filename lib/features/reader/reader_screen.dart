@@ -12,6 +12,7 @@ import '../../app/settings/settings_controller.dart';
 import '../../app/theme/tokens.dart';
 import '../../app/widgets/series_widgets.dart';
 import '../../app/widgets/shelf_tabs.dart';
+import '../../core/chapter_number.dart';
 import '../../core/chapter_order.dart';
 import '../../core/comic_kind.dart';
 import '../../data/db/tables.dart';
@@ -73,9 +74,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   bool _controls = true;
 
-  /// The current page, for the page counter. Changed outside the frame's
-  /// layout, since the list reports positions while it is being laid out.
-  final _pageShown = ValueNotifier<int>(0);
   int _page = 0;
   double _offset = 0;
   int _pageCount = 0;
@@ -112,7 +110,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     WidgetsBinding.instance.removeObserver(this);
     _saveTimer?.cancel();
     _save();
-    _pageShown.dispose();
     if (--_readers == 0) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       WakelockPlus.disable().catchError((_) {});
@@ -182,7 +179,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
           _startOffset = position.pageOffset;
           _page = _startPage;
           _offset = _startOffset;
-          _pageShown.value = _page;
         }
       });
     } catch (error) {
@@ -209,11 +205,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   void _moved(int page, double offset, {required bool atEnd}) {
     _page = page;
     _offset = offset;
-    if (_pageShown.value != page) {
-      scheduleMicrotask(() {
-        if (mounted) _pageShown.value = page;
-      });
-    }
     _unsaved = (page: page, offset: offset);
     _saveTimer ??= Timer(_saveEvery, _save);
     if (atEnd && !_markedRead) {
@@ -278,6 +269,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
   }
 
+  /// Out of the reader and the title page, to the Library tab.
+  void _toLibrary() {
+    _save();
+    context.go('/library');
+  }
+
   /// Every chapter of the title, to jump to any of them.
   Future<void> _showChapters() async {
     final current = _chapter;
@@ -320,9 +317,14 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   @override
   Widget build(BuildContext context) {
     ref.listen(chaptersProvider(_title), (_, site) => _listed(site));
+    // A saved list can end too early, so the site answers (or fails) first.
+    final siteAnswered = !ref.watch(chaptersProvider(_title)).isLoading;
     final kind = shelfFor(ref, widget.sourceId, _details?.type);
     final mode = ref.watch(settingsProvider).readerModeFor(kind);
     final chapter = _chapter;
+    final newest = newestOpenOf(_chapters);
+    final atNewest =
+        siteAnswered && chapter != null && newest?.key == chapter.key;
 
     Widget body;
     if (_setupError != null) {
@@ -473,29 +475,37 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     ),
                   ),
                   Expanded(
-                    child: ValueListenableBuilder(
-                      valueListenable: _pageShown,
-                      builder: (context, page, _) => _BarButton(
-                        tooltip: 'Chapters',
-                        icon: Icons.format_list_numbered,
-                        label: 'Chapters',
-                        detail: _pageCount == 0
-                            ? null
-                            : 'Page ${(page + 1).clamp(1, _pageCount)} of $_pageCount',
-                        onPressed: _showChapters,
-                      ),
+                    child: _BarButton(
+                      tooltip: 'Chapters',
+                      icon: Icons.format_list_numbered,
+                      label: 'Chapters',
+                      // This chapter and the newest one. Equal at the end,
+                      // which is why Next has turned into Library.
+                      detail: newest == null
+                          ? null
+                          : '${_short(chapter)} - ${_short(newest)}',
+                      onPressed: _showChapters,
                     ),
                   ),
                   Expanded(
-                    child: _BarButton(
-                      tooltip: 'Next chapter',
-                      icon: Icons.skip_next,
-                      label: 'Next',
-                      iconLast: true,
-                      onPressed: _around.next == null || _around.next!.locked
-                          ? null
-                          : () => _open(_around.next!),
-                    ),
+                    child: atNewest
+                        ? _BarButton(
+                            tooltip: 'Back to Library',
+                            icon: Icons.collections_bookmark_outlined,
+                            label: 'Library',
+                            iconLast: true,
+                            onPressed: _toLibrary,
+                          )
+                        : _BarButton(
+                            tooltip: 'Next chapter',
+                            icon: Icons.skip_next,
+                            label: 'Next',
+                            iconLast: true,
+                            onPressed:
+                                _around.next == null || _around.next!.locked
+                                ? null
+                                : () => _open(_around.next!),
+                          ),
                   ),
                 ],
               ),
@@ -505,6 +515,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     );
   }
 }
+
+/// A chapter as briefly as possible: its number, or the source's own label
+/// when it has none.
+String _short(ChapterInfo chapter) => chapter.number == null
+    ? chapter.numberText
+    : formatChapterNumber(chapter.number!);
 
 /// A translucent bar over the page, at the top or bottom edge.
 class _Bar extends StatelessWidget {

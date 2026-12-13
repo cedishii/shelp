@@ -60,6 +60,22 @@ Future<void> _wait(WidgetTester tester) async {
   }
 }
 
+/// The number of the page under the top of the screen, in the middle.
+int? _pageAtTop(WidgetTester tester) {
+  final pages = find.byWidgetPredicate(
+    (w) => w is Semantics && (w.properties.label ?? '').startsWith('Page '),
+  );
+  for (final page in pages.evaluate()) {
+    final box = page.renderObject! as RenderBox;
+    final area = box.localToGlobal(Offset.zero) & box.size;
+    if (area.contains(const Offset(400, 5))) {
+      final label = (page.widget as Semantics).properties.label!;
+      return int.parse(label.substring('Page '.length));
+    }
+  }
+  return null;
+}
+
 Future<void> _openTitle(WidgetTester tester) async {
   await tester.tap(find.text('Ashen Crown').first);
   await tester.pumpAndSettle();
@@ -75,7 +91,7 @@ void main() {
       await tester.tap(find.text('Start reading'));
       await _wait(tester);
       expect(find.text('Chapter 1'), findsOneWidget);
-      expect(find.text('Page 1 of 3'), findsOneWidget);
+      expect(_pageAtTop(tester), 1);
 
       await tester.tap(find.byTooltip('Back'));
       await tester.pumpAndSettle();
@@ -104,7 +120,7 @@ void main() {
       const Offset(0, -1500),
     );
     await _wait(tester);
-    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(_pageAtTop(tester), 2);
     // Saved after a second, without leaving the reader.
     await tester.pump(const Duration(seconds: 2));
 
@@ -114,7 +130,7 @@ void main() {
 
     await tester.tap(find.text('Continue Chapter 1'));
     await _wait(tester);
-    expect(find.text('Page 2 of 3'), findsOneWidget);
+    expect(_pageAtTop(tester), 2);
   });
 
   testWidgets('finishing a chapter marks it read and leads to the next', (
@@ -135,7 +151,7 @@ void main() {
     await tester.tap(find.text('Next chapter'));
     await _wait(tester);
     expect(find.text('Chapter 2'), findsOneWidget);
-    expect(find.text('Page 1 of 3'), findsOneWidget);
+    expect(_pageAtTop(tester), 1);
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
@@ -232,7 +248,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Continue Chapter 3'));
     await _wait(tester);
-    expect(find.text('Page 1 of 3'), findsOneWidget);
+    expect(_pageAtTop(tester), 1);
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
@@ -249,7 +265,7 @@ void main() {
     await _openTitle(tester);
     await tester.tap(find.text('Start reading'));
     await _wait(tester);
-    expect(find.text('Page 1 of 3'), findsOneWidget);
+    expect(_pageAtTop(tester), 1);
 
     await tester.tap(find.byTooltip('Chapters'));
     await _wait(tester);
@@ -259,7 +275,7 @@ void main() {
     await _wait(tester);
     expect(find.text('3 chapters'), findsNothing);
     expect(find.text('Chapter 2'), findsOneWidget);
-    expect(find.text('Page 1 of 3'), findsOneWidget);
+    expect(_pageAtTop(tester), 1);
   });
 
   testWidgets('a locked chapter is not opened', (tester) async {
@@ -290,7 +306,7 @@ void main() {
 
       await tester.drag(find.byType(PageView), const Offset(-600, 0));
       await _wait(tester);
-      expect(find.text('Page 2 of 3'), findsOneWidget);
+      expect(_pageAtTop(tester), 2);
       await tester.pump(const Duration(seconds: 2));
     },
   );
@@ -308,14 +324,17 @@ void main() {
           url: 'https://beta.test/ashen-crown-b',
         ),
       ],
-      chapterList: _chapters,
-      pageList: [..._pages, _pages.first],
+      chapterList: const [
+        ChapterInfo(key: '4', numberText: 'Chapter 4', number: 4),
+        ..._chapters,
+      ],
+      pageList: _pages,
     );
     await pumpApp(tester, registry: SourceRegistry([_source(), beta]));
     await _openTitle(tester);
     await tester.tap(find.text('Start reading'));
     await _wait(tester);
-    expect(find.text('Page 1 of 3'), findsOneWidget);
+    expect(_pageAtTop(tester), 1);
 
     await tester.tap(find.byTooltip('Read on another site'));
     await _wait(tester);
@@ -324,7 +343,9 @@ void main() {
 
     // The same chapter, now from the other site.
     expect(find.text('Chapter 1'), findsOneWidget);
-    expect(find.text('Page 1 of 4'), findsOneWidget);
+    expect(_pageAtTop(tester), 1);
+    // Only the other site has chapter 4.
+    expect(find.text('1 - 4'), findsOneWidget);
     await tester.pump(const Duration(seconds: 2));
 
     // Back on the first site's page, the place read elsewhere is offered.
@@ -353,6 +374,7 @@ void main() {
     await tester.tap(find.text('Start reading'));
     await _wait(tester);
 
+    expect(find.text('1 - 2'), findsOneWidget);
     await tester.tap(find.text('Next'));
     await _wait(tester);
     expect(find.text('Chapter 2'), findsOneWidget);
@@ -367,6 +389,32 @@ void main() {
     await tester.tap(find.text('Chapters'));
     await _wait(tester);
     expect(find.text('3 chapters'), findsOneWidget);
+  });
+
+  testWidgets('on the newest chapter Next becomes Library', (tester) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpApp(tester, registry: SourceRegistry([_source()]));
+    await _openTitle(tester);
+    await tester.tap(find.text('Start reading'));
+    await _wait(tester);
+    expect(find.text('Library'), findsNothing);
+    await tester.tap(find.text('Next'));
+    await _wait(tester);
+
+    // Chapter 3 is locked, so 2 is the newest that can be read.
+    expect(find.text('2 - 2'), findsOneWidget);
+    expect(find.text('Next'), findsNothing);
+    await tester.tap(find.text('Library'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(
+      tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
+      1,
+    );
+    // Left before the end, so it is still in Reading.
+    expect(find.text('Ashen Crown'), findsOneWidget);
   });
 
   group('while the site has not answered', () {
@@ -439,7 +487,7 @@ void main() {
 
       await tester.tap(find.text('Continue Chapter 1'));
       await _wait(tester);
-      expect(find.text('Page 2 of 3'), findsOneWidget);
+      expect(_pageAtTop(tester), 2);
       source.gate!.complete();
       await _wait(tester);
     });
@@ -461,6 +509,7 @@ void main() {
       await _wait(tester);
       expect(find.text('End of Chapter 1'), findsOneWidget);
       expect(find.text('Next chapter'), findsNothing);
+      expect(find.text('Library'), findsNothing);
 
       // The site knows chapter 2.
       source.gate!.complete();

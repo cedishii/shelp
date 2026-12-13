@@ -21,6 +21,17 @@ void main() {
     expect(inReadingOrder(list).map((c) => c.key), ['four', 'v1', 'v2']);
   });
 
+  test('the newest open chapter skips locked ones', () {
+    const locked = ChapterInfo(
+      key: '3',
+      numberText: 'Chapter 3',
+      number: 3,
+      locked: true,
+    );
+    expect(newestOpenOf([locked, ch('2', 2), ch('1', 1)])?.key, '2');
+    expect(newestOpenOf([locked]), isNull);
+  });
+
   test('neighbours are the chapters before and after', () {
     final list = [ch('3', 3), ch('2', 2), ch('1', 1)];
     expect(neighboursOf(list, '2').previous?.key, '1');

@@ -20,6 +20,10 @@ List<ChapterInfo> inReadingOrder(List<ChapterInfo> chapters) {
   return chapters.reversed.toList();
 }
 
+/// The newest chapter that can be opened; null when there is none.
+ChapterInfo? newestOpenOf(List<ChapterInfo> chapters) =>
+    inReadingOrder(chapters).where((c) => !c.locked).lastOrNull;
+
 /// The chapter before and after [chapterKey]; null at either end, or when the
 /// chapter is not in the list.
 ChapterNeighbours neighboursOf(List<ChapterInfo> chapters, String chapterKey) {
