@@ -58,12 +58,16 @@ class FakeSource implements Source {
   /// While set and not completed, details and chapter lists do not answer.
   Completer<void>? gate;
 
+  /// The same for listings.
+  Completer<void>? browseGate;
+
   int browseCalls = 0;
   int chapterCalls = 0;
 
   @override
   Future<Paged<SeriesSummary>> browse(BrowseRequest request) async {
     browseCalls++;
+    await browseGate?.future;
     if (failure != null) throw failure!;
     return Paged(items: series, hasMore: false);
   }

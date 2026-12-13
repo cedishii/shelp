@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../app/settings/settings_controller.dart';
 import '../../data/net/source_browser.dart';
 import '../../data/net/source_http.dart';
+import '../../data/net/verification_notes.dart';
 import '../../data/net/webview_source_browser.dart';
 import 'built_in.dart';
 import 'source.dart';
@@ -34,9 +36,13 @@ class SourceRegistry {
 
 final sourceHttpProvider = Provider<SourceHttp>((ref) => DioSourceHttp());
 
+final verificationNotesProvider = Provider<VerificationNotes>(
+  (ref) => VerificationNotes(ref.watch(sharedPrefsProvider)),
+);
+
 /// The app's browser session, for pages that are only shown to a browser.
 final sourceBrowserProvider = Provider<SourceBrowser>(
-  (ref) => WebViewSourceBrowser(),
+  (ref) => WebViewSourceBrowser(notes: ref.watch(verificationNotesProvider)),
 );
 
 final sourceRegistryProvider = Provider<SourceRegistry>(

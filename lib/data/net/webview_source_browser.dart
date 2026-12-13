@@ -7,6 +7,7 @@ import '../../sources/api/exceptions.dart';
 import 'net_errors.dart';
 import 'request_lane.dart';
 import 'source_browser.dart';
+import 'verification_notes.dart';
 
 /// Reads a web view's current page: its title and its HTML.
 Future<({String title, String html})> readPage(WebViewController view) async {
@@ -35,6 +36,7 @@ String decodeScriptString(Object? raw) {
 /// verification screen, so a check the user completed there counts here.
 class WebViewSourceBrowser implements SourceBrowser {
   WebViewSourceBrowser({
+    required this.notes,
     this.minInterval = const Duration(milliseconds: 900),
     this.timeout = const Duration(seconds: 30),
     this.backgroundTimeout = const Duration(seconds: 15),
@@ -61,19 +63,31 @@ class WebViewSourceBrowser implements SourceBrowser {
   /// Stops the background page loading now, if one is.
   void Function()? _setAside;
 
+  /// Sites whose verification waits for the user.
+  final VerificationNotes notes;
+
   @override
   Future<String> getPage(String sourceId, Uri url, {String? waitFor}) {
     final background = isBackgroundRequest;
     // A page the user waits for does not wait for background work.
     if (!background) _setAside?.call();
-    return _lane.run(
-      () => _load(sourceId, url, waitFor, background),
-      background: background,
-    );
+    return _lane.run(() async {
+      if (background && notes.isAsking(url.host)) {
+        throw ChallengeRequired(sourceId, url: url.toString());
+      }
+      try {
+        final page = await _load(sourceId, url, waitFor, background);
+        notes.passed(url.host);
+        return page;
+      } on ChallengeRequired {
+        notes.asked(url.host);
+        rethrow;
+      }
+    }, background: background);
   }
 
   /// How long to wait for the element asked for with `waitFor`.
-  static const _waitForLimit = Duration(seconds: 10);
+  static const _waitForLimit = Duration(seconds: 12);
 
   Future<String> _load(
     String sourceId,
@@ -85,6 +99,8 @@ class WebViewSourceBrowser implements SourceBrowser {
       ..setJavaScriptMode(JavaScriptMode.unrestricted);
     final done = Completer<String>();
     Timer? grace;
+    Timer? looking;
+    var busy = false;
 
     void fail(SourceException e) {
       if (!done.isCompleted) done.completeError(e);
@@ -92,41 +108,60 @@ class WebViewSourceBrowser implements SourceBrowser {
 
     if (background) _setAside = () => fail(SetAside(sourceId));
 
+    Future<bool> holds(String condition) async {
+      final answer = await view.runJavaScriptReturningResult(condition);
+      return answer == true || answer.toString() == 'true';
+    }
+
+    // Reads the page as soon as its HTML is there. Waiting for it to finish
+    // loading would mean waiting, and paying, for every picture and advert
+    // on it.
+    Future<void> look() async {
+      if (busy || done.isCompleted) return;
+      busy = true;
+      try {
+        final arrived = await holds(
+          "location.protocol.startsWith('http') && "
+          "document.readyState !== 'loading'",
+        );
+        if (!arrived) return;
+        final page = await readPage(view);
+        if (done.isCompleted || page.html.isEmpty) return;
+        if (looksLikeChallenge(title: page.title, html: page.html)) {
+          // Wait briefly in case the check passes without input and the
+          // real page loads. Otherwise hand over to the user.
+          grace ??= Timer(
+            challengeGrace,
+            () => fail(ChallengeRequired(sourceId, url: url.toString())),
+          );
+          return;
+        }
+        grace?.cancel();
+        if (waitFor == null) {
+          done.complete(page.html);
+          return;
+        }
+        // Let the page's own scripts fill it in, checking a few times a
+        // second, then read whatever is there.
+        final check = 'document.querySelector(${jsonEncode(waitFor)}) !== null';
+        final until = DateTime.now().add(_waitForLimit);
+        while (!done.isCompleted && DateTime.now().isBefore(until)) {
+          if (await holds(check)) break;
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+        }
+        if (done.isCompleted) return;
+        final filled = await readPage(view);
+        if (!done.isCompleted) done.complete(filled.html);
+      } catch (_) {
+        // The page was changing under the script; the next look tells.
+      } finally {
+        busy = false;
+      }
+    }
+
     await view.setNavigationDelegate(
       NavigationDelegate(
-        onPageFinished: (_) async {
-          if (done.isCompleted) return;
-          final page = await readPage(view);
-          if (done.isCompleted || page.html.isEmpty) return;
-          if (looksLikeChallenge(title: page.title, html: page.html)) {
-            // Wait briefly in case the check passes without input and the
-            // real page loads (which finishes again). Otherwise hand over to
-            // the user.
-            grace ??= Timer(
-              challengeGrace,
-              () => fail(ChallengeRequired(sourceId, url: url.toString())),
-            );
-            return;
-          }
-          grace?.cancel();
-          if (waitFor == null) {
-            done.complete(page.html);
-            return;
-          }
-          // Let the page's own scripts fill it in, checking a few times a
-          // second, then read whatever is there.
-          final check =
-              'document.querySelector(${jsonEncode(waitFor)}) !== null';
-          final until = DateTime.now().add(_waitForLimit);
-          while (!done.isCompleted && DateTime.now().isBefore(until)) {
-            final found = await view.runJavaScriptReturningResult(check);
-            if (found == true || found.toString() == 'true') break;
-            await Future<void>.delayed(const Duration(milliseconds: 300));
-          }
-          if (done.isCompleted) return;
-          final filled = await readPage(view);
-          if (!done.isCompleted) done.complete(filled.html);
-        },
+        onPageFinished: (_) => look(),
         onHttpError: (error) {
           final asked = error.request?.uri;
           if (asked != null && asked.path != url.path) return; // a sub-resource
@@ -165,6 +200,10 @@ class WebViewSourceBrowser implements SourceBrowser {
 
     try {
       await view.loadRequest(url);
+      looking = Timer.periodic(
+        const Duration(milliseconds: 250),
+        (_) => look(),
+      );
       final limit = background ? backgroundTimeout : timeout;
       return await done.future.timeout(
         limit,
@@ -176,6 +215,7 @@ class WebViewSourceBrowser implements SourceBrowser {
       );
     } finally {
       if (background) _setAside = null;
+      looking?.cancel();
       grace?.cancel();
       // Leave the page so nothing keeps running in the background.
       await view.setNavigationDelegate(NavigationDelegate());

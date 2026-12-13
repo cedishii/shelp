@@ -15,7 +15,7 @@ import 'astro_props.dart';
 /// data as component props. Chapter pages are only shown to a browser, so they
 /// are read through the app's browser session. One chapter page carries both
 /// its own images and the whole chapter list of the series.
-class AsuraSource implements Source {
+class AsuraSource implements Source, NewestChapters {
   AsuraSource(this._http, {this._browser, DateTime Function()? clock})
     : _now = clock ?? DateTime.now;
 
@@ -111,6 +111,11 @@ class AsuraSource implements Source {
     }
     throw notFound!;
   }
+
+  /// From the listing search, without a chapter page in the browser.
+  @override
+  Future<List<ChapterInfo>> newestChapters(String seriesKey) async =>
+      _previewChapters(await _freshRecord(seriesKey));
 
   @override
   Future<List<PageImage>> pages(String seriesKey, String chapterKey) async {

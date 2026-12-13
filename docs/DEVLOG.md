@@ -117,3 +117,15 @@ Newest first. One entry per working session: what changed, what was decided, wha
   - Connection errors name their cause. Details in TECHNICAL.md.
   - 193 tests pass, analyzer clean. Not yet run on a phone.
 - Released 1.3.1 with both changes.
+
+## 2026-12-13
+
+- User feedback on 1.3.1: still very slow on opening, seems to load everything at once, and worried about data.
+  - Causes: every Discover row waited for the slowest site; all lists were asked again after 15 minutes; full-size covers (up to 3 MB each); the in-app browser downloaded whole pages with pictures and adverts.
+  - Fixed as described in TECHNICAL.md.
+  - Measured on a headless Android emulator against the real sites, the app's own traffic, 1.3.1 against this: first open 10.5 to 6.9 MB, second open 16 minutes later 2.7 MB to 0, opening an Asura title 13.3 to 2.8 MB, then its first chapter 19.0 to 6.6 MB.
+  - 200 tests pass, analyzer clean. Not yet run on the user's phone.
+- User request: chapter selection and previous/next within reach at the bottom of the reader, and a clear button in search. Both built; see UI-UX.md.
+  - Found on the way and fixed: going to another chapter brought the system bars back and let the screen sleep, because the old reader closes after the new one opens.
+  - 202 tests pass, analyzer clean; checked on the headless emulator.
+- Released 1.4.0.

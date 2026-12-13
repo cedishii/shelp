@@ -90,6 +90,7 @@ class _AppShellState extends ConsumerState<AppShell>
   );
 
   late final AppLifecycleListener _lifecycle;
+  Timer? _firstCheck;
 
   /// The Library tab's place in the bar.
   static const _library = 1;
@@ -98,11 +99,12 @@ class _AppShellState extends ConsumerState<AppShell>
   void initState() {
     super.initState();
     _lifecycle = AppLifecycleListener(onResume: _checkNewChapters);
-    _checkNewChapters();
+    // The first screen goes first; this can wait a moment.
+    _firstCheck = Timer(const Duration(seconds: 5), _checkNewChapters);
   }
 
   /// Looks for new chapters of the titles that wait in Bookmarks. Asks the
-  /// sites at most once an hour, however often this is called. A site that
+  /// sites at most once every three hours, however often this is called. A site that
   /// does not answer is left for next time without a word.
   void _checkNewChapters() {
     unawaited(
@@ -124,6 +126,7 @@ class _AppShellState extends ConsumerState<AppShell>
 
   @override
   void dispose() {
+    _firstCheck?.cancel();
     _lifecycle.dispose();
     _fade.dispose();
     super.dispose();

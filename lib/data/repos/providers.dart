@@ -37,23 +37,30 @@ typedef TitleRef = ({String sourceId, String key});
 /// be asked again until the user chooses to.
 Duration? _noRetry(int retryCount, Object error) => null;
 
-/// One Discover section merged across the selected sources.
+/// One list merged across the selected sources.
 class SectionResult {
-  const SectionResult(this.items, this.failures);
+  const SectionResult(this.items, this.failures, {this.loading = false});
 
   final List<CatalogItem> items;
 
-  /// Sources that could not be reached, when others still answered.
-  final List<SourceException> failures;
+  /// Why some sources have nothing to show, when others do.
+  final List<Object> failures;
+
+  /// Whether some sources have yet to answer.
+  final bool loading;
 }
 
-/// Runs [fetch] on every selected source that passes [accepts] and merges the
-/// answers, taking one item from each source in turn so no source dominates.
-Future<SectionResult> _merge(
+/// Merges what the selected sources that pass [accepts] have so far, taking
+/// one item from each in turn so no source dominates. A slow source joins in
+/// when it answers; the others do not wait for it.
+AsyncValue<SectionResult> _merge(
   Ref ref,
   bool Function(SourceInfo info) accepts,
-  Future<Paged<SeriesSummary>> Function(SourceInfo info) fetch,
-) async {
+  ({AsyncValue<Object?> site, Paged<SeriesSummary>? shown}) Function(
+    SourceInfo info,
+  )
+  read,
+) {
   final selected = ref.watch(sourceFilterProvider);
   final sources = ref
       .watch(activeSourcesProvider)
@@ -61,21 +68,22 @@ Future<SectionResult> _merge(
       .where((i) => (selected.isEmpty || selected.contains(i.id)) && accepts(i))
       .toList();
 
-  final failures = <SourceException>[];
-  final lists = await Future.wait(
-    sources.map((info) async {
-      try {
-        final page = await fetch(info);
-        return <CatalogItem>[
-          for (final series in page.items)
-            (sourceId: info.id, sourceName: info.name, series: series),
-        ];
-      } on SourceException catch (e) {
-        failures.add(e);
-        return <CatalogItem>[];
-      }
-    }),
-  );
+  final failures = <Object>[];
+  var loading = false;
+  final lists = <List<CatalogItem>>[];
+  for (final info in sources) {
+    final (:site, :shown) = read(info);
+    if (shown != null) {
+      lists.add([
+        for (final series in shown.items)
+          (sourceId: info.id, sourceName: info.name, series: series),
+      ]);
+    } else if (site.isLoading) {
+      loading = true;
+    } else if (site.hasError) {
+      failures.add(site.error!);
+    }
+  }
 
   final items = <CatalogItem>[];
   final longest = lists.fold(0, (n, l) => l.length > n ? l.length : n);
@@ -85,33 +93,68 @@ Future<SectionResult> _merge(
     }
   }
 
-  if (items.isEmpty && failures.isNotEmpty) throw failures.first;
-  return SectionResult(items, failures);
+  if (items.isEmpty && loading) return const AsyncLoading();
+  if (items.isEmpty && failures.isNotEmpty) {
+    return AsyncError(failures.first, StackTrace.empty);
+  }
+  return AsyncData(SectionResult(items, failures, loading: loading));
 }
 
-final sectionProvider = FutureProvider.family<SectionResult, CatalogSection>((
-  ref,
-  section,
-) {
-  final repo = ref.watch(catalogRepoProvider);
-  return _merge(
-    ref,
-    (info) => info.sections.contains(section),
-    (info) => repo.section(info.id, section),
-  );
-}, retry: _noRetry);
+/// One section of one source.
+typedef SectionRef = ({String sourceId, CatalogSection section});
 
-final searchProvider = FutureProvider.family<SectionResult, String>((
-  ref,
-  query,
-) {
-  final registry = ref.watch(sourceRegistryProvider);
-  return _merge(
-    ref,
-    (info) => info.supportsSearch,
-    (info) => registry.byId(info.id)!.search(query),
-  );
-}, retry: _noRetry);
+/// The copy of a section kept from last time; null without one.
+final savedSectionProvider =
+    FutureProvider.family<Paged<SeriesSummary>?, SectionRef>(
+      (ref, at) =>
+          ref.watch(catalogRepoProvider).saved(at.sourceId, at.section),
+      retry: _noRetry,
+    );
+
+/// A section of one source, asked from its site when the copy is too old.
+final sourceSectionProvider =
+    FutureProvider.family<Paged<SeriesSummary>, SectionRef>((ref, at) async {
+      final page = await ref
+          .watch(catalogRepoProvider)
+          .section(at.sourceId, at.section);
+      if (ref.mounted) ref.invalidate(savedSectionProvider(at));
+      return page;
+    }, retry: _noRetry);
+
+/// A Discover section: the copies from last time at once, each replaced when
+/// its site answers.
+final sectionProvider =
+    Provider.family<AsyncValue<SectionResult>, CatalogSection>(
+      (ref, section) =>
+          _merge(ref, (info) => info.sections.contains(section), (info) {
+            final at = (sourceId: info.id, section: section);
+            final site = ref.watch(sourceSectionProvider(at));
+            return (
+              site: site,
+              shown: newestOf(site, ref.watch(savedSectionProvider(at))),
+            );
+          }),
+    );
+
+/// The answer of one source to a search.
+final sourceSearchProvider =
+    FutureProvider.family<
+      Paged<SeriesSummary>,
+      ({String sourceId, String query})
+    >(
+      (ref, at) =>
+          ref.watch(sourceRegistryProvider).byId(at.sourceId)!.search(at.query),
+      retry: _noRetry,
+    );
+
+final searchProvider = Provider.family<AsyncValue<SectionResult>, String>(
+  (ref, query) => _merge(ref, (info) => info.supportsSearch, (info) {
+    final site = ref.watch(
+      sourceSearchProvider((sourceId: info.id, query: query)),
+    );
+    return (site: site, shown: site.value);
+  }),
+);
 
 final savedListingsProvider = Provider<SavedListings>(
   (ref) => SavedListings(ref.watch(databaseProvider)),
@@ -137,7 +180,7 @@ final savedChaptersProvider =
 T? newestOf<T>(AsyncValue<T> site, AsyncValue<T?> saved) =>
     site.isLoading || site.hasError ? saved.value ?? site.value : site.value;
 
-/// The details of a title, asked from its site.
+/// The details of a title, asked from its site unless the copy is recent.
 final titleDetailsProvider = FutureProvider.family<SeriesDetails, TitleRef>((
   ref,
   title,
@@ -145,6 +188,12 @@ final titleDetailsProvider = FutureProvider.family<SeriesDetails, TitleRef>((
   final source = ref.watch(sourceRegistryProvider).byId(title.sourceId);
   if (source == null) throw SourceNotFound(title.sourceId, 'Unknown source');
   final listings = ref.watch(savedListingsProvider);
+  final recent = await listings.details(
+    title.sourceId,
+    title.key,
+    within: SavedListings.detailsFresh,
+  );
+  if (recent != null) return recent;
   final details = await source.details(title.key);
   await listings.saveDetails(title.sourceId, title.key, details);
   if (ref.mounted) ref.invalidate(savedDetailsProvider(title));
@@ -152,7 +201,7 @@ final titleDetailsProvider = FutureProvider.family<SeriesDetails, TitleRef>((
 }, retry: _noRetry);
 
 /// Every chapter of a title, newest first as the source lists them, asked
-/// from its site.
+/// from its site unless the copy is recent.
 ///
 /// The details go first: some sources read the chapter list with the help of
 /// them, and a site that just failed is not asked a second thing.
@@ -163,6 +212,12 @@ final chaptersProvider = FutureProvider.family<List<ChapterInfo>, TitleRef>((
   final source = ref.watch(sourceRegistryProvider).byId(title.sourceId);
   if (source == null) throw SourceNotFound(title.sourceId, 'Unknown source');
   final listings = ref.watch(savedListingsProvider);
+  final recent = await listings.chapters(
+    title.sourceId,
+    title.key,
+    within: SavedListings.chaptersFresh,
+  );
+  if (recent != null) return recent;
   await ref.read(titleDetailsProvider(title).future);
   final chapters = await source.chapters(title.key);
   await listings.saveChapters(title.sourceId, title.key, chapters);

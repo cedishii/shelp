@@ -37,6 +37,12 @@ The user reported occasional lag. Changes made without a profiler on the phone, 
 - **Requests to a site run one at a time** (`RequestLane`): per host for plain requests, one lane for all in-app browser pages, 900 ms apart. Work started inside `inBackground` (the check for new chapters) waits behind anything the user opens, gives up after 15 s instead of 30, and a background browser page that is loading is stopped (`SetAside`) when the user opens a page. A set-aside check is tried again next time, not held back for an hour.
 - **Failures say why**: `SourceOffline.reason` tells no connection, address not found (offline or blocked by the network), too slow, connection cut, insecure connection (such as a Wi-Fi sign-in page) and server error apart, from Dart's socket errors and the browser's `net::ERR_` codes (`net_errors.dart`).
 - **Failed pages load again on return to the app** (`RetryOnResume`), for failures that may pass by themselves. A verification, a changed site or a missing page wait for the user.
+- **Discover shows last time's lists at once** and asks a site again only when its copy is old: one hour for Latest updates, 12 hours for the other lists. Each site fills in when it answers; none waits for another. Search works the same way. These requests run in the background lane, behind anything the user opens. Pull down to ask every site again.
+- **Small covers** (`smallCover`): Asura and Vortex publish a 400-wide version for their own pages; the full ones run up to 3 MB. The full cover is the fallback. Covers have their own cache (`coverCache`, 800 files, 60 days), so reader pages do not push them out.
+- **The in-app browser reads a page as soon as its HTML is there** and then leaves it, so its pictures and adverts are not downloaded.
+- **A site that asks for a verification is left alone by background work** for 12 hours (`VerificationNotes`), until the user completes it or pulls to refresh Discover.
+- **Copies of a title are used without a request** while recent: details 12 hours, chapter lists 30 minutes.
+- **The check for new chapters** runs at most every three hours per title. Sources with `NewestChapters` (Asura) answer it from a light listing request; the whole list is loaded only when there is something new.
 - **A title page shows the copy from the last visit first** (`SavedListings`), then the site's answer. `newestOf` picks between the two; a failed refresh leaves the copy in place. The Continue button needs only the saved place, so it does not wait for the site even without a copy. The reader starts from the copies as well. A title counts as caught up only after the site's own list agrees, or the site cannot be reached.
 - **Covers are decoded at the size they are drawn** (`memCacheWidth` from the layout width and pixel ratio). Covers are published at 600 to 1280 pixels wide and shown about 116 wide; decoding them whole made grids stutter and pushed reader pages out of the image memory.
 - **Reader pages wider than the screen are decoded at screen width.** Pages of unknown width are left alone, so a narrow page is never scaled up.
@@ -85,7 +91,7 @@ Database tests use an in-memory SQLite through `NativeDatabase.memory()`. Widget
 
 `NewChapters` (`data/repos/new_chapters.dart`) asks for the chapter list of every title that waits in Bookmarks, on the site it was last read on.
 
-- It runs when the app opens, returns to the front, or Library is opened; each title at most once an hour (`source_entries.chapters_fetched_at`). Pulling down asks again after a minute. There is no background work: nothing is checked while shelp is closed.
+- It runs when the app opens, returns to the front, or Library is opened; each title at most once every three hours (`source_entries.chapters_fetched_at`). Pulling down asks again after a minute. There is no background work: nothing is checked while shelp is closed.
 - Sites are asked side by side, one title at a time on each. A site that wants verification, limits requests or is unreachable is left alone for the rest of the round.
 - The title returns when the chapter after the last one read exists and is not locked, so an early-access chapter counts once it opens.
 - `Source.chapters(fresh: true)` skips a source's own memory. Only Asura keeps one.

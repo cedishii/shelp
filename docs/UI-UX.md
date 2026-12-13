@@ -35,7 +35,7 @@ How titles move between the lists (user's request, 2026-12-09):
 - Bookmarking a title that is in Reading moves it to Bookmarks. On hold, Dropped and Completed keep their list.
 - Marking a title completed puts it in Archive and takes it out of Bookmarks.
 
-Search shows results as you type, once the text is three characters or more and typing pauses for a moment; the keyboard's search key skips the pause. The previous results stay on screen under a thin progress bar while the next ones load.
+Search shows results as you type, once the text is three characters or more and typing pauses for a moment; the keyboard's search key skips the pause. The previous results stay on screen under a thin progress bar while the next ones load. A clear button shows while there is text; it empties the field and keeps the keyboard up.
 
 The top bar carries three buttons: a general search (across the selected sources), Profile (reading stats, backup and restore) and Settings. The source manager opens from the source picker and from Settings; it holds the priority order, primary stars, enable switches and "Add a site by URL".
 
@@ -81,7 +81,7 @@ Based on the reference screenshot's functions, restyled:
 
 - Full screen; one tap shows the chrome.
 - Top: title, chapter, source chip (tap to switch source).
-- Bottom: progress scrubber, previous/next chapter, chapter sheet, reader settings.
+- Bottom, within reach of the thumb: Previous, Chapters (opens the chapter sheet, with the page count under it) and Next, each a third of the width. Planned: progress scrubber, reader settings.
 - Settings sheet: reading mode, direction, page gap, fit, brightness, keep screen on.
 - End of chapter: clear next-chapter card; if the next chapter is missing on this source, it offers other sources that have it.
 

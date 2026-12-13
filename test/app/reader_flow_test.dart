@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:shelp/data/db/database.dart';
@@ -332,6 +333,42 @@ void main() {
     expect(find.text('Continue Chapter 1'), findsOneWidget);
   });
 
+  testWidgets('the bottom bar moves between chapters', (tester) async {
+    // A narrow phone, where the three buttons have the least room.
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpApp(tester, registry: SourceRegistry([_source()]));
+    await _openTitle(tester);
+    final modes = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'SystemChrome.setEnabledSystemUIMode') {
+          modes.add(call.arguments);
+        }
+        return null;
+      },
+    );
+    await tester.tap(find.text('Start reading'));
+    await _wait(tester);
+
+    await tester.tap(find.text('Next'));
+    await _wait(tester);
+    expect(find.text('Chapter 2'), findsOneWidget);
+    // Still full screen after the first chapter has closed.
+    expect(modes.last, 'SystemUiMode.immersiveSticky');
+    await tester.tap(find.text('Previous'));
+    await _wait(tester);
+    expect(find.text('Chapter 1'), findsOneWidget);
+
+    // The chapter list is down here too, within reach of the thumb.
+    expect(tester.getCenter(find.text('Chapters')).dy, greaterThan(700));
+    await tester.tap(find.text('Chapters'));
+    await _wait(tester);
+    expect(find.text('3 chapters'), findsOneWidget);
+  });
+
   group('while the site has not answered', () {
     late AppDatabase db;
     setUp(
@@ -360,7 +397,11 @@ void main() {
     }
 
     Future<void> saveCopies(List<ChapterInfo> chapters) async {
-      final saved = SavedListings(db);
+      // From days ago, so the site is asked again.
+      final saved = SavedListings(
+        db,
+        clock: () => DateTime.now().subtract(const Duration(days: 2)),
+      );
       await saved.saveDetails('alpha', 'ashen-crown', _details);
       await saved.saveChapters('alpha', 'ashen-crown', chapters);
     }

@@ -49,7 +49,7 @@ class NewChapters {
   final DateTime Function() _now;
 
   /// How long an answer is good for when nobody asked for a check.
-  static const every = Duration(hours: 1);
+  static const every = Duration(hours: 3);
 
   /// The same when the user did ask, so repeated pulls do not pile up.
   static const everyAsked = Duration(minutes: 1);
@@ -94,7 +94,7 @@ class NewChapters {
           try {
             // Pages the user opens meanwhile go first.
             final chapters = await inBackground(
-              () => sources[site.key]!.chapters(w.entry.sourceKey, fresh: true),
+              () => _ask(sources[site.key]!, w),
             );
             if (await _apply(w, chapters)) {
               found++;
@@ -128,6 +128,30 @@ class NewChapters {
     );
     return (found: found, failed: failed, needsVerification: needsVerification);
   }
+
+  /// The chapters to judge a title by: the newest few when they show there
+  /// is nothing new, which is the usual answer, or else the whole list.
+  Future<List<ChapterInfo>> _ask(Source source, _Waiting w) async {
+    if (source is NewestChapters) {
+      final newest = await (source as NewestChapters).newestChapters(
+        w.entry.sourceKey,
+      );
+      final last = _lastIn(newest, w);
+      if (last != null) {
+        final next = neighboursOf(newest, last.key).next;
+        if (next == null || next.locked) return newest;
+      }
+    }
+    return source.chapters(w.entry.sourceKey, fresh: true);
+  }
+
+  /// The chapter read last, in [chapters]. A site may rename its chapter
+  /// addresses; the number still finds it.
+  static ChapterInfo? _lastIn(List<ChapterInfo> chapters, _Waiting w) =>
+      chapters.where((c) => c.key == w.last.key).firstOrNull ??
+      (w.last.number == null
+          ? null
+          : chapters.where((c) => c.number == w.last.number).firstOrNull);
 
   bool _isDue(_Waiting w, bool asked) {
     bool within(DateTime? at, Duration time) =>
@@ -205,12 +229,7 @@ class NewChapters {
     await (_db.update(_db.sourceEntries)..where((e) => e.id.equals(w.entry.id)))
         .write(SourceEntriesCompanion(chaptersFetchedAt: Value(_now())));
 
-    // A site may rename its chapter addresses; the number still finds it.
-    final last =
-        chapters.where((c) => c.key == w.last.key).firstOrNull ??
-        (w.last.number == null
-            ? null
-            : chapters.where((c) => c.number == w.last.number).firstOrNull);
+    final last = _lastIn(chapters, w);
     if (last == null) return false;
 
     final next = neighboursOf(chapters, last.key).next;

@@ -91,9 +91,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   Timer? _saveTimer;
   ({int page, double offset})? _unsaved;
 
+  /// Readers open now. Going to another chapter opens the new one before the
+  /// old one closes, which must not bring the system bars back or let the
+  /// screen sleep.
+  static int _readers = 0;
+
   @override
   void initState() {
     super.initState();
+    _readers++;
     WidgetsBinding.instance.addObserver(this);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     // Keeps the screen on while reading. Not available in tests.
@@ -107,8 +113,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _saveTimer?.cancel();
     _save();
     _pageShown.dispose();
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    WakelockPlus.disable().catchError((_) {});
+    if (--_readers == 0) {
+      SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      WakelockPlus.disable().catchError((_) {});
+    }
     super.dispose();
   }
 
@@ -415,12 +423,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
                     ],
                   ),
                 ),
-                if (chapter != null)
-                  IconButton(
-                    tooltip: 'Chapters',
-                    icon: const Icon(Icons.format_list_numbered),
-                    onPressed: _showChapters,
-                  ),
                 if (_details != null && chapter != null)
                   IconButton(
                     tooltip: 'Read on another site',
@@ -459,32 +461,41 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
               top: false,
               child: Row(
                 children: [
-                  IconButton(
-                    tooltip: 'Previous chapter',
-                    icon: const Icon(Icons.skip_previous),
-                    onPressed: _around.previous == null
-                        ? null
-                        : () => _open(_around.previous!),
+                  Expanded(
+                    child: _BarButton(
+                      tooltip: 'Previous chapter',
+                      icon: Icons.skip_previous,
+                      label: 'Previous',
+                      onPressed:
+                          _around.previous == null || _around.previous!.locked
+                          ? null
+                          : () => _open(_around.previous!),
+                    ),
                   ),
                   Expanded(
                     child: ValueListenableBuilder(
                       valueListenable: _pageShown,
-                      builder: (context, page, _) => Text(
-                        _pageCount == 0
-                            ? ''
+                      builder: (context, page, _) => _BarButton(
+                        tooltip: 'Chapters',
+                        icon: Icons.format_list_numbered,
+                        label: 'Chapters',
+                        detail: _pageCount == 0
+                            ? null
                             : 'Page ${(page + 1).clamp(1, _pageCount)} of $_pageCount',
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyMedium
-                            ?.copyWith(color: Colors.white),
+                        onPressed: _showChapters,
                       ),
                     ),
                   ),
-                  IconButton(
-                    tooltip: 'Next chapter',
-                    icon: const Icon(Icons.skip_next),
-                    onPressed: _around.next == null || _around.next!.locked
-                        ? null
-                        : () => _open(_around.next!),
+                  Expanded(
+                    child: _BarButton(
+                      tooltip: 'Next chapter',
+                      icon: Icons.skip_next,
+                      label: 'Next',
+                      iconLast: true,
+                      onPressed: _around.next == null || _around.next!.locked
+                          ? null
+                          : () => _open(_around.next!),
+                    ),
                   ),
                 ],
               ),
@@ -531,6 +542,73 @@ class _Bar extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A wide button in the reader's bottom bar, within reach of the thumb.
+class _BarButton extends StatelessWidget {
+  const _BarButton({
+    required this.tooltip,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.detail,
+    this.iconLast = false,
+  });
+
+  final String tooltip;
+  final IconData icon;
+  final String label;
+
+  /// A smaller second line.
+  final String? detail;
+
+  /// Puts the icon after the label.
+  final bool iconLast;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final color = onPressed == null ? Colors.white38 : Colors.white;
+    final mark = Icon(icon, color: color, size: 24);
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(Radii.card),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 64),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (!iconLast) ...[mark, const SizedBox(width: Gap.xs + 2)],
+              Flexible(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: text.labelLarge?.copyWith(color: color),
+                    ),
+                    if (detail != null)
+                      Text(
+                        detail!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.bodySmall?.copyWith(color: Colors.white70),
+                      ),
+                  ],
+                ),
+              ),
+              if (iconLast) ...[const SizedBox(width: Gap.xs + 2), mark],
+            ],
           ),
         ),
       ),

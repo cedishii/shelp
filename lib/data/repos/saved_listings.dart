@@ -22,15 +22,30 @@ class SavedListings {
   static const _details = 'title:';
   static const _chapters = 'chapters:';
 
-  Future<SeriesDetails?> details(String sourceId, String key) => _read(
+  /// How long a copy is good for without asking the site again.
+  static const detailsFresh = Duration(hours: 12);
+  static const chaptersFresh = Duration(minutes: 30);
+
+  /// With [within], only a copy no older than that.
+  Future<SeriesDetails?> details(
+    String sourceId,
+    String key, {
+    Duration? within,
+  }) => _read(
     sourceId,
     '$_details$key',
+    within,
     (json) => SeriesDetails.fromJson((json as Map).cast<String, Object?>()),
   );
 
-  Future<List<ChapterInfo>?> chapters(String sourceId, String key) => _read(
+  Future<List<ChapterInfo>?> chapters(
+    String sourceId,
+    String key, {
+    Duration? within,
+  }) => _read(
     sourceId,
     '$_chapters$key',
+    within,
     (json) => [
       for (final c in json as List)
         ChapterInfo.fromJson((c as Map).cast<String, Object?>()),
@@ -52,6 +67,7 @@ class SavedListings {
   Future<T?> _read<T>(
     String sourceId,
     String section,
+    Duration? within,
     T Function(Object? json) decode,
   ) async {
     try {
@@ -63,7 +79,11 @@ class SavedListings {
                     c.page.equals(1),
               ))
               .getSingleOrNull();
-      return row == null ? null : decode(jsonDecode(row.payload));
+      if (row == null) return null;
+      if (within != null && _now().difference(row.fetchedAt) >= within) {
+        return null;
+      }
+      return decode(jsonDecode(row.payload));
     } catch (_) {
       return null;
     }

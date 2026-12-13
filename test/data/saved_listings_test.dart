@@ -59,7 +59,18 @@ void main() {
 
   test('refreshing Discover keeps saved titles', () async {
     await saved().saveChapters('one', 'a', [chapter]);
-    await CatalogRepo(db, SourceRegistry([])).clear();
+    await CatalogRepo(db, SourceRegistry([])).expire();
+    expect(
+      await saved().chapters('one', 'a', within: SavedListings.chaptersFresh),
+      hasLength(1),
+    );
+  });
+
+  test('a copy can be asked for only while it is recent', () async {
+    await saved().saveChapters('one', 'a', [chapter]);
+    now = now.add(const Duration(minutes: 31));
+    const within = SavedListings.chaptersFresh;
+    expect(await saved().chapters('one', 'a', within: within), isNull);
     expect(await saved().chapters('one', 'a'), hasLength(1));
   });
 

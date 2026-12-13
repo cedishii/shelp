@@ -27,6 +27,8 @@ const searchPause = Duration(milliseconds: 450);
 const _minLength = 3;
 
 class _SearchScreenState extends ConsumerState<SearchScreen> {
+  final _field = TextEditingController();
+  final _focus = FocusNode();
   String _query = '';
   Timer? _pause;
 
@@ -36,6 +38,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
   @override
   void dispose() {
     _pause?.cancel();
+    _field.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -48,6 +52,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
     }
     _pause = Timer(searchPause, () {
       if (mounted) setState(() => _query = query);
+    });
+  }
+
+  /// Empties the field and keeps the keyboard up, to type the next name.
+  void _clear() {
+    _pause?.cancel();
+    _field.clear();
+    _focus.requestFocus();
+    setState(() {
+      _query = '';
+      _last = null;
     });
   }
 
@@ -69,6 +84,8 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(Gap.xl, Gap.s, Gap.xl, Gap.s),
             child: TextField(
+              controller: _field,
+              focusNode: _focus,
               autofocus: true,
               textInputAction: TextInputAction.search,
               // Results follow the typing; search on the keyboard skips the
@@ -79,6 +96,17 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
                 hintText:
                     'Search in ${sourceFilterLabel(selected, registry).toLowerCase()}',
                 prefixIcon: const Icon(Icons.search),
+                // Only while there is something to clear.
+                suffixIcon: ValueListenableBuilder(
+                  valueListenable: _field,
+                  builder: (_, value, _) => value.text.isEmpty
+                      ? const SizedBox.shrink()
+                      : IconButton(
+                          tooltip: 'Clear',
+                          icon: const Icon(Icons.close),
+                          onPressed: _clear,
+                        ),
+                ),
               ),
             ),
           ),
@@ -121,11 +149,19 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
             ),
       error: (error, _) => FailurePanel(
         error: error,
-        onRetry: () => ref.invalidate(searchProvider(_query)),
+        onRetry: () => ref.invalidate(sourceSearchProvider),
       ),
       data: (data) {
         _last = (query: _query, result: data);
-        return _grid(_query, data);
+        if (!data.loading) return _grid(_query, data);
+        // Some sites have answered; the bar stays for the others.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const LinearProgressIndicator(minHeight: 2),
+            Expanded(child: _grid(_query, data)),
+          ],
+        );
       },
     );
   }
@@ -137,6 +173,9 @@ class _SearchScreenState extends ConsumerState<SearchScreen> {
         if (shelfFor(ref, item.sourceId, item.series.type) == shelf) item,
     ];
     final elsewhere = data.items.length - items.length;
+    if (items.isEmpty && data.loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
     if (items.isEmpty) {
       return EmptyPanel(
         icon: Icons.search_off,

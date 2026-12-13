@@ -1,5 +1,11 @@
 import 'models.dart';
 
+/// A source that can tell a series' newest few chapters much more cheaply
+/// than its whole list. Newest first, without gaps.
+abstract interface class NewestChapters {
+  Future<List<ChapterInfo>> newestChapters(String seriesKey);
+}
+
 /// One reading site. The rest of the app only ever talks to this interface.
 ///
 /// Implementations throw a [SourceException] subtype (see exceptions.dart) for

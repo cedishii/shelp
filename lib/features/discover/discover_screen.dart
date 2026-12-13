@@ -10,6 +10,7 @@ import '../../data/repos/library_repo.dart';
 import '../../data/repos/providers.dart';
 import '../../app/widgets/shelf_tabs.dart';
 import '../../core/comic_kind.dart';
+import '../../sources/api/exceptions.dart';
 import '../../sources/api/models.dart';
 import '../../sources/api/registry.dart';
 import '../sources/source_picker.dart';
@@ -40,13 +41,23 @@ class DiscoverScreen extends ConsumerWidget {
     final sections = _sections.where((s) => offered.contains(s.$1)).toList();
 
     Future<void> refresh() async {
-      await ref.read(catalogRepoProvider).clear();
-      ref.invalidate(sectionProvider);
-      if (sections.isNotEmpty) {
-        await ref
-            .read(sectionProvider(sections.first.$1).future)
-            .catchError((Object _) => const SectionResult([], []));
-      }
+      ref.read(verificationNotesProvider).clear();
+      await ref.read(catalogRepoProvider).expire();
+      ref.invalidate(sourceSectionProvider);
+      if (sections.isEmpty) return;
+      // The spinner follows the first row, but not a slow site for long.
+      final section = sections.first.$1;
+      await Future.wait([
+        for (final s in ref.read(activeSourcesProvider))
+          if ((selected.isEmpty || selected.contains(s.info.id)) &&
+              s.info.sections.contains(section))
+            ref
+                .read(
+                  sourceSectionProvider((sourceId: s.info.id, section: section))
+                      .future,
+                )
+                .then<void>((_) {}, onError: (Object _) {}),
+      ]).timeout(const Duration(seconds: 8), onTimeout: () => const []);
     }
 
     return Column(
@@ -142,6 +153,38 @@ class _SectionRow extends ConsumerWidget {
     final result = ref.watch(sectionProvider(section));
     final scale = MediaQuery.textScalerOf(context).scale(1);
     final rowHeight = _cardWidth * 4 / 3 + 70 * scale;
+    // Sites that did answer are read from the phone, not asked again.
+    void retry() => ref.invalidate(sourceSectionProvider);
+    Future<void> verify(ChallengeRequired challenge) async {
+      final name =
+          ref
+              .read(sourceRegistryProvider)
+              .byId(challenge.sourceId)
+              ?.info
+              .name ??
+          challenge.sourceId;
+      final notes = ref.read(verificationNotesProvider);
+      await context.push(
+        '/verify',
+        extra: (url: challenge.url, sourceName: name),
+      );
+      notes.clear();
+      if (context.mounted) retry();
+    }
+
+    Widget waiting() => ListView.separated(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
+      itemCount: 4,
+      separatorBuilder: (_, _) => const SizedBox(width: Gap.m),
+      itemBuilder: (_, _) => const SizedBox(
+        width: _cardWidth,
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: CoverImage(url: null),
+        ),
+      ),
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -153,24 +196,12 @@ class _SectionRow extends ConsumerWidget {
         SizedBox(
           height: rowHeight,
           child: result.when(
-            loading: () => ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
-              itemCount: 4,
-              separatorBuilder: (_, _) => const SizedBox(width: Gap.m),
-              itemBuilder: (_, _) => const SizedBox(
-                width: _cardWidth,
-                child: Align(
-                  alignment: Alignment.topCenter,
-                  child: CoverImage(url: null),
-                ),
-              ),
-            ),
+            loading: waiting,
             error: (error, _) {
               final f = describeFailure(error);
               return RetryOnResume(
                 error: error,
-                onRetry: () => ref.invalidate(sectionProvider(section)),
+                onRetry: retry,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Gap.xl),
                   child: Container(
@@ -191,9 +222,14 @@ class _SectionRow extends ConsumerWidget {
                         ),
                         const SizedBox(height: Gap.m),
                         FilledButton(
-                          onPressed: () =>
-                              ref.invalidate(sectionProvider(section)),
-                          child: const Text('Try again'),
+                          onPressed: error is ChallengeRequired
+                              ? () => verify(error)
+                              : retry,
+                          child: Text(
+                            error is ChallengeRequired
+                                ? 'Open verification'
+                                : 'Try again',
+                          ),
                         ),
                       ],
                     ),
@@ -217,6 +253,7 @@ class _SectionRow extends ConsumerWidget {
                 for (final item in onShelf)
                   if (!known.has(item.sourceId, item.series)) item,
               ];
+              if (items.isEmpty && data.loading) return waiting();
               if (items.isEmpty) {
                 return Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Gap.xl),

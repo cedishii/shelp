@@ -1,5 +1,11 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shelp/data/db/database.dart';
+import 'package:shelp/data/repos/catalog_repo.dart';
 import 'package:shelp/sources/api/exceptions.dart';
 import 'package:shelp/sources/api/models.dart';
 import 'package:shelp/features/search/search_screen.dart' show searchPause;
@@ -298,6 +304,78 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.text('Could not load the chapter list'), findsNothing);
+  });
+
+  testWidgets('the search text is cleared in one tap', (tester) async {
+    await pumpApp(
+      tester,
+      registry: SourceRegistry([
+        FakeSource('alpha', 'Alpha Scans', series: _series),
+      ]),
+    );
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Clear'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'ashen');
+    await tester.pump();
+    expect(find.byTooltip('Clear'), findsOneWidget);
+    await tester.pump(searchPause);
+    await tester.pumpAndSettle();
+    expect(find.text('Ashen Crown'), findsWidgets);
+
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pumpAndSettle();
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, isEmpty);
+    expect(field.focusNode!.hasFocus, isTrue);
+    expect(find.text('Find a title'), findsOneWidget);
+    expect(find.byTooltip('Clear'), findsNothing);
+  });
+
+  testWidgets('a slow site does not hold up the others', (tester) async {
+    final slow = FakeSource(
+      'beta',
+      'Beta Scans',
+      series: const [
+        SeriesSummary(key: 'late', name: 'Late One', url: 'https://b.test/l'),
+      ],
+    )..browseGate = Completer();
+    await pumpApp(
+      tester,
+      registry: SourceRegistry([
+        FakeSource('alpha', 'Alpha Scans', series: _series),
+        slow,
+      ]),
+    );
+    expect(find.text('Ashen Crown'), findsWidgets);
+    expect(find.text('Late One'), findsNothing);
+
+    slow.browseGate!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Late One'), findsWidgets);
+  });
+
+  testWidgets('Discover opens with the lists from last time', (tester) async {
+    final db = AppDatabase(
+      DatabaseConnection(
+        NativeDatabase.memory(),
+        closeStreamsSynchronously: true,
+      ),
+    );
+    addTearDown(db.close);
+    final source = FakeSource('alpha', 'Alpha Scans', series: _series);
+    await CatalogRepo(
+      db,
+      SourceRegistry([source]),
+      clock: () => DateTime.now().subtract(const Duration(days: 3)),
+    ).section('alpha', CatalogSection.latest);
+
+    source.browseGate = Completer();
+    await pumpApp(tester, registry: SourceRegistry([source]), db: db);
+    expect(find.text('Ashen Crown'), findsOneWidget);
+    source.browseGate!.complete();
+    await tester.pumpAndSettle();
   });
 
   testWidgets('a failed chapter list loads again on return to the app', (

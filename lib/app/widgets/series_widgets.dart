@@ -1,9 +1,11 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 
+import '../../core/small_cover.dart';
 import '../../sources/api/exceptions.dart';
 import '../theme/tokens.dart';
 import 'common.dart';
+import 'cover_cache.dart';
 
 /// A series cover with a calm placeholder while loading or when missing.
 class CoverImage extends StatelessWidget {
@@ -36,13 +38,21 @@ class CoverImage extends StatelessWidget {
                       ? (box.maxWidth * MediaQuery.devicePixelRatioOf(context))
                             .round()
                       : null;
-                  return CachedNetworkImage(
-                    imageUrl: url!,
-                    fit: BoxFit.cover,
-                    memCacheWidth: px,
-                    fadeInDuration: const Duration(milliseconds: 150),
-                    placeholder: (_, _) => ColoredBox(color: c.raised),
-                    errorWidget: (_, _, _) => placeholder,
+                  Widget image(String address, Widget otherwise) =>
+                      CachedNetworkImage(
+                        imageUrl: address,
+                        cacheManager: coverCache,
+                        fit: BoxFit.cover,
+                        memCacheWidth: px,
+                        fadeInDuration: const Duration(milliseconds: 150),
+                        placeholder: (_, _) => ColoredBox(color: c.raised),
+                        errorWidget: (_, _, _) => otherwise,
+                      );
+                  // The full cover only where the small one is missing.
+                  final small = smallCover(url!);
+                  return image(
+                    small,
+                    small == url ? placeholder : image(url!, placeholder),
                   );
                 },
               ),

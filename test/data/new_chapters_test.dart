@@ -7,6 +7,7 @@ import 'package:shelp/data/repos/new_chapters.dart';
 import 'package:shelp/data/repos/reading_repo.dart';
 import 'package:shelp/sources/api/exceptions.dart';
 import 'package:shelp/sources/api/models.dart';
+import 'package:shelp/sources/api/source.dart';
 
 import '../sources/registry_test.dart' show FakeSource;
 
@@ -17,6 +18,15 @@ ChapterInfo _ch(int n, {bool locked = false, DateTime? at}) => ChapterInfo(
   locked: locked,
   uploadedAt: at,
 );
+
+class _QuickSource extends FakeSource implements NewestChapters {
+  _QuickSource(List<ChapterInfo> all) : super('one', 'One', chapterList: all);
+
+  List<ChapterInfo> newest = const [];
+
+  @override
+  Future<List<ChapterInfo>> newestChapters(String seriesKey) async => newest;
+}
 
 void main() {
   late AppDatabase db;
@@ -75,7 +85,7 @@ void main() {
     expect(await bookmarks(), ['a']);
 
     site.chapterList = [_ch(3), _ch(2), _ch(1)];
-    now = now.add(const Duration(hours: 2));
+    now = now.add(const Duration(hours: 4));
     expect((await checker.check()).found, 1);
     expect(found, ['one/a']);
     expect(await bookmarks(), isEmpty);
@@ -98,6 +108,21 @@ void main() {
     site.chapterFailure = null;
     site.chapterList = [_ch(3), _ch(2), _ch(1)];
     expect((await checker.check()).found, 1);
+  });
+
+  test('the newest few are enough when there is nothing new', () async {
+    final quick = _QuickSource([_ch(3), _ch(2), _ch(1)]);
+    quick.newest = [_ch(2)];
+    final check = NewChapters(db, () => [quick], clock: () => now);
+    await library.caughtUp(await read('a', 2));
+    expect((await check.check(asked: true)).found, 0);
+    expect(quick.chapterCalls, 0);
+
+    // Something new: now the whole list is worth asking for.
+    quick.newest = [_ch(3), _ch(2)];
+    now = now.add(const Duration(minutes: 2));
+    expect((await check.check(asked: true)).found, 1);
+    expect(quick.chapterCalls, 1);
   });
 
   test('a locked chapter counts once it opens', () async {
@@ -138,7 +163,7 @@ void main() {
     await library.setBookmarked(await read('a', 2), true);
     await checker.check();
     site.chapterList = [_ch(3), _ch(2), _ch(1)];
-    now = now.add(const Duration(hours: 2));
+    now = now.add(const Duration(hours: 4));
     expect((await checker.check()).found, 1);
 
     // And one whose new chapter was already out at the first check.
@@ -154,25 +179,28 @@ void main() {
     expect((await checker.check()).found, 1);
 
     await library.setBookmarked(id, true);
-    now = now.add(const Duration(hours: 2));
+    now = now.add(const Duration(hours: 4));
     expect((await checker.check()).found, 0);
     expect(await bookmarks(), ['a']);
   });
 
-  test('sites are asked at most once an hour, unless the user asks', () async {
-    await library.caughtUp(await read('a', 2));
-    await checker.check();
-    await checker.check();
-    expect(site.chapterCalls, 1);
+  test(
+    'sites are asked at most every three hours, unless the user asks',
+    () async {
+      await library.caughtUp(await read('a', 2));
+      await checker.check();
+      await checker.check();
+      expect(site.chapterCalls, 1);
 
-    now = now.add(const Duration(minutes: 5));
-    await checker.check(asked: true);
-    expect(site.chapterCalls, 2);
+      now = now.add(const Duration(minutes: 5));
+      await checker.check(asked: true);
+      expect(site.chapterCalls, 2);
 
-    now = now.add(const Duration(hours: 2));
-    await checker.check();
-    expect(site.chapterCalls, 3);
-  });
+      now = now.add(const Duration(hours: 4));
+      await checker.check();
+      expect(site.chapterCalls, 3);
+    },
+  );
 
   test(
     'a site that does not answer is asked once, and loses nothing',

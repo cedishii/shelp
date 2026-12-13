@@ -53,9 +53,13 @@ void main() {
 
     test('a stale copy is refreshed', () async {
       await repo.section('one', CatalogSection.latest);
-      now = now.add(const Duration(minutes: 16));
+      await repo.section('one', CatalogSection.popular);
+      now = now.add(const Duration(minutes: 61));
       await repo.section('one', CatalogSection.latest);
-      expect(source.browseCalls, 2);
+      expect(source.browseCalls, 3);
+      // Popular hardly changes within a day.
+      await repo.section('one', CatalogSection.popular);
+      expect(source.browseCalls, 3);
     });
 
     test('a stale copy is still shown when the refresh fails', () async {
@@ -75,15 +79,23 @@ void main() {
       );
     });
 
-    test('sections are cached separately, and clear forgets them', () async {
-      await repo.section('one', CatalogSection.latest);
-      await repo.section('one', CatalogSection.popular);
-      expect(source.browseCalls, 2);
+    test(
+      'sections are cached separately, and expire keeps the copies',
+      () async {
+        await repo.section('one', CatalogSection.latest);
+        await repo.section('one', CatalogSection.popular);
+        expect(source.browseCalls, 2);
 
-      await repo.clear();
-      await repo.section('one', CatalogSection.latest);
-      expect(source.browseCalls, 3);
-    });
+        await repo.expire();
+        expect(
+          (await repo.saved('one', CatalogSection.popular))!.items,
+          hasLength(2),
+        );
+        await repo.section('one', CatalogSection.latest);
+        await repo.section('one', CatalogSection.popular);
+        expect(source.browseCalls, 4);
+      },
+    );
   });
 
   group('LibraryRepo', () {
