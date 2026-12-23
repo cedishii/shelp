@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 import 'package:html/dom.dart';
-import 'package:html/parser.dart' as html;
+
+import '../../core/html_doc.dart';
 
 import '../../core/chapter_number.dart';
 import '../../data/net/source_browser.dart';
@@ -186,7 +187,7 @@ class MistScansSource implements Source {
   // --- pages ---------------------------------------------------------------
 
   Future<Document> _page(String url, {String? waitFor}) async =>
-      html.parse(await _browser.getPage(id, Uri.parse(url), waitFor: waitFor));
+      parseHtml(await _browser.getPage(id, Uri.parse(url), waitFor: waitFor));
 
   // --- mapping -------------------------------------------------------------
 

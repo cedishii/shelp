@@ -11,20 +11,63 @@ void main() {
   test('the user goes before background work asked for earlier', () async {
     final lane = RequestLane(minInterval: Duration.zero);
     final order = <String>[];
-    final first = Completer<void>();
+    final userFirst = Completer<void>();
     Future<void> job(String name, [Future<void>? until]) async {
       await until;
       order.add(name);
     }
 
-    final running = lane.run(() => job('bg 1', first.future), background: true);
     final queued = [
-      lane.run(() => job('bg 2'), background: true),
-      lane.run(() => job('user')),
+      lane.run(() => job('user 1', userFirst.future)),
+      lane.run(() => job('bg'), background: true),
+      lane.run(() => job('user 2')),
     ];
-    first.complete();
-    await Future.wait([running, ...queued]);
-    expect(order, ['bg 1', 'user', 'bg 2']);
+    userFirst.complete();
+    await Future.wait(queued);
+    expect(order, ['user 1', 'user 2', 'bg']);
+  });
+
+  test('the user does not wait for background work already running', () async {
+    final lane = RequestLane(minInterval: Duration.zero);
+    final order = <String>[];
+    final slow = Completer<void>();
+    final running = lane.run(() async {
+      await slow.future;
+      order.add('bg');
+    }, background: true);
+    await Future<void>.delayed(Duration.zero);
+    await lane.run(() async => order.add('user'));
+    expect(order, ['user']);
+    slow.complete();
+    await running;
+    expect(order, ['user', 'bg']);
+  });
+
+  test('background work waits while the user has requests', () async {
+    final lane = RequestLane(minInterval: Duration.zero);
+    var userRunning = false;
+    var overlapped = false;
+    final user = lane.run(() async {
+      userRunning = true;
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      userRunning = false;
+    });
+    final bg = lane.run(() async {
+      if (userRunning) overlapped = true;
+    }, background: true);
+    await Future.wait([user, bg]);
+    expect(overlapped, isFalse);
+  });
+
+  test('the user is spaced less than background work', () async {
+    final lane = RequestLane(
+      minInterval: const Duration(milliseconds: 200),
+      userInterval: const Duration(milliseconds: 20),
+    );
+    final watch = Stopwatch()..start();
+    await lane.run(() async {});
+    await lane.run(() async {});
+    expect(watch.elapsed, lessThan(const Duration(milliseconds: 150)));
   });
 
   test('a failed request does not stop the ones after it', () async {

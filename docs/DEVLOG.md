@@ -132,3 +132,18 @@ Newest first. One entry per working session: what changed, what was decided, wha
 - User request: on the newest chapter the reader's Next button becomes Library, and this chapter's number next to the newest one replaces the page count under Chapters, so it is clear why. Built; rules in UI-UX.md.
   - 204 tests pass, analyzer clean. Not yet run on a phone.
 - Released 1.5.0.
+
+## 2026-12-22 / 23
+
+- User: the app is very slow; spend a big effort on it. Measured first on a headless emulator against the real sites, with timing lines (`SHELPT`, built with `--dart-define=SHELP_TRACE=true`) and a drive script, `integration_test/perf_test.dart`. How to run both is in TECHNICAL.md, Speed.
+- Causes found and fixed (details in TECHNICAL.md, Speed, and SOURCES.md):
+  - Asura stopped sending other names, so every details lookup ran three searches. One now; saved details let a chapter open without any search.
+  - The reader asked for the chapter list before the pages; on Asura that loaded a second chapter page first.
+  - Toonily loaded each series page twice and was refused over plain HTTP before every browser load.
+  - One queue per site and one in-app browser for everything: the user's pages waited behind background refreshes. Now the user's requests run beside background work, with a second in-app browser for it.
+  - Reading ahead: first pages of a chapter, the next chapter at 40%, the Continue chapter's page list from the title page.
+  - Asura's 1 MB home page is parsed off the screen's thread; the library lists and read marks no longer rebuild every second while reading; Discover's name comparison is remembered.
+  - Found on the way: Mgeko's lists had silently broken (site change); rebuilt from the data its page now carries. A race where the in-app browser could read the previous page was fixed.
+- Final measurement (fresh install, emulator; network varies by run): Asura title 7.4 to 2.5 s, chapter 1.9 to 1.0–2.2 s; Toonily title 6.2 to 3–4 s; Next chapter instant on all three sites; reopening the app shows Discover 0.3 s after the first frame; after reopening, Continue opens Asura in 1.9 s (was 9.1 s with the first version of reading ahead), Mgeko 1.3 s, Toonily 4.4 s.
+- Still slow: the first picture of a chapter (Asura strips are about 1 MB each), and Toonily, which can only be read through the in-app browser.
+- 212 tests pass, analyzer clean. Released 1.6.0; not yet run on the user's phone.

@@ -335,6 +335,16 @@ void main() {
     },
   );
 
+  test('one search is enough when the site sends no other names', () async {
+    final record = series('nine-quiet-blades', 'Nine Quiet Blades')
+      ..remove('alt_titles');
+    http.pages['https://asurascans.com/browse?search=nine+quiet+blades'] =
+        browsePage([record]);
+    final d = await source.details('nine-quiet-blades');
+    expect(d.alternativeNames, isEmpty);
+    expect(http.requests, hasLength(1));
+  });
+
   test('an unknown series is reported as not found', () async {
     http.pages['https://asurascans.com/browse?search=no+such'] = browsePage([]);
     expect(() => source.details('no-such'), throwsA(isA<SourceNotFound>()));
@@ -443,6 +453,24 @@ void main() {
           browsePage([series('ashen-crown', 'Ashen Crown')]);
       browser.pages['$chapterBase/39.5'] = readerPage(numbers: [39.5]);
       expect(await source.chapters('ashen-crown'), hasLength(1));
+    });
+
+    test('a remembered series opens its pages without a search', () async {
+      browser.pages['$chapterBase/38'] = readerPage(
+        numbers: [38],
+        pages: [
+          {'url': 'https://img.test/38/a.webp', 'width': 900, 'height': 1600},
+        ],
+      );
+      source.remember(
+        const SeriesDetails(
+          key: 'ashen-crown',
+          name: 'Ashen Crown',
+          url: 'https://asurascans.com/comics/ashen-crown-a1b2c3d4',
+        ),
+      );
+      expect(await source.pages('ashen-crown', '38'), hasLength(1));
+      expect(http.requests, isEmpty);
     });
 
     test('pages come in order with their sizes and the referer', () async {

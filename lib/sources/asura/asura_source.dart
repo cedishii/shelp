@@ -1,3 +1,5 @@
+import 'dart:isolate';
+
 import 'package:html/parser.dart' as html;
 
 import '../../core/chapter_number.dart';
@@ -15,7 +17,7 @@ import 'astro_props.dart';
 /// data as component props. Chapter pages are only shown to a browser, so they
 /// are read through the app's browser session. One chapter page carries both
 /// its own images and the whole chapter list of the series.
-class AsuraSource implements Source, NewestChapters {
+class AsuraSource implements Source, NewestChapters, RemembersSeries {
   AsuraSource(this._http, {this._browser, DateTime Function()? clock})
     : _now = clock ?? DateTime.now;
 
@@ -68,15 +70,16 @@ class AsuraSource implements Source, NewestChapters {
   @override
   Future<SeriesDetails> details(String seriesKey) async {
     var record = _seen[seriesKey];
-    if (record == null || record['alt_titles'] == null) {
+    if (record == null || !_full(record)) {
       // The listing search matches on words of the name, so search with the
       // slug's words, then with fewer of them if punctuation got in the way.
+      // The first search that finds the series is enough.
       final words = seriesKey.split('-');
       for (final count in {words.length, 3, 2}) {
         if (count > words.length) continue;
         await _browsePage({'search': words.take(count).join(' ')}, 1);
         record = _seen[seriesKey];
-        if (record != null && record['alt_titles'] != null) break;
+        if (record != null && _full(record)) break;
       }
     }
     if (record == null) throw SourceNotFound(id, seriesKey);
@@ -153,6 +156,26 @@ class AsuraSource implements Source, NewestChapters {
     return pages;
   }
 
+  /// Whether a record is the full one browse and search give, rather than
+  /// the thin one on the home page. The site stopped sending other names in
+  /// December 2026, so the description tells them apart.
+  static bool _full(Map<String, Object?> record) =>
+      record['description'] != null || record['alt_titles'] != null;
+
+  /// Takes the series' address from details kept on the phone, so its
+  /// chapter pages open without a search first. Never replaces a record the
+  /// site gave.
+  @override
+  void remember(SeriesDetails details) {
+    if (_seen.containsKey(details.key)) return;
+    final path = Uri.tryParse(details.url)?.path;
+    _seen[details.key] = {
+      'slug': details.key,
+      'title': details.name,
+      if (path != null && path.startsWith('/')) 'public_url': path,
+    };
+  }
+
   // --- chapter pages -------------------------------------------------------
 
   /// The listing record of a series, looked up if it has not been seen.
@@ -190,7 +213,7 @@ class AsuraSource implements Source, NewestChapters {
       );
     }
     final page = await browser.getPage(id, Uri.parse(url));
-    final readers = readAstroIslands(page)['ChapterReader'];
+    final readers = (await _parse(page))['ChapterReader'];
     if (readers == null || readers.isEmpty) {
       throw SourceChanged(id, 'No reader data on the chapter page');
     }
@@ -272,8 +295,16 @@ class AsuraSource implements Source, NewestChapters {
 
   Future<Map<String, List<Map<String, Object?>>>> _islands(Uri url) async {
     final page = await _http.getText(id, url);
-    return readAstroIslands(page);
+    return _parse(page);
   }
+
+  /// Large pages (the home page is about 1 MB) are read on another thread,
+  /// so the screen does not stutter meanwhile.
+  static Future<Map<String, List<Map<String, Object?>>>> _parse(
+    String page,
+  ) async => page.length < 200 * 1024
+      ? readAstroIslands(page)
+      : Isolate.run(() => readAstroIslands(page));
 
   /// Keeps only well-formed series records, and remembers them.
   List<Map<String, Object?>> _records(Object? list) {
@@ -286,7 +317,7 @@ class AsuraSource implements Source, NewestChapters {
       if (slug is! String || title is! String || slug.isEmpty) continue;
       // A fuller record (from browse) is not replaced by a thinner one.
       final known = _seen[slug];
-      if (known == null || item['alt_titles'] != null) _seen[slug] = item;
+      if (known == null || _full(item) || !_full(known)) _seen[slug] = item;
       out.add(item);
     }
     return out;

@@ -1,5 +1,6 @@
 import 'package:html/dom.dart';
-import 'package:html/parser.dart' as html;
+
+import '../../core/html_doc.dart';
 
 import '../../core/chapter_number.dart';
 import '../../data/net/source_browser.dart';
@@ -17,6 +18,7 @@ class MadaraSite {
     this.listPath = 'manga',
     this.seriesPath = 'manga',
     this.searchAllowed = true,
+    this.browserOnly = false,
   });
 
   final String id;
@@ -33,6 +35,10 @@ class MadaraSite {
 
   /// False when the site's robots.txt asks for its search not to be used.
   final bool searchAllowed;
+
+  /// The site answers plain HTTP with a verification page, so pages go
+  /// straight to the browser session instead of being refused first.
+  final bool browserOnly;
 }
 
 /// Toonily. Studied 2026-12-09. Its robots.txt disallows the search pages, so
@@ -44,6 +50,7 @@ const toonily = MadaraSite(
   listPath: 'webtoons',
   seriesPath: 'serie',
   searchAllowed: false,
+  browserOnly: true,
 );
 
 /// Found through MangaUpdates' group directory, checked 2026-12-09.
@@ -61,14 +68,28 @@ const manhuaPlus = MadaraSite(
 /// the app's browser session from then on, where the user can complete the
 /// check. Sites that load their chapter list separately are not covered yet.
 class MadaraSource implements Source {
-  MadaraSource(this.site, this._http, {this._browser});
+  MadaraSource(
+    this.site,
+    this._http, {
+    this._browser,
+    DateTime Function()? clock,
+  }) : _needsBrowser = site.browserOnly,
+       _now = clock ?? DateTime.now;
 
   final MadaraSite site;
   final SourceHttp _http;
   final SourceBrowser? _browser;
 
   /// Set once the site has asked plain HTTP for a verification.
-  bool _needsBrowser = false;
+  bool _needsBrowser;
+
+  final DateTime Function() _now;
+
+  /// Pages read in the last moments, by address. Details and the chapter
+  /// list come from the same series page; it is loaded once for both.
+  final Map<String, ({DateTime at, Future<String> body})> _recent = {};
+
+  static const _reuseFor = Duration(minutes: 2);
 
   String get _id => site.id;
 
@@ -232,17 +253,38 @@ class MadaraSource implements Source {
   // --- pages ---------------------------------------------------------------
 
   Future<Document> _page(String url) async {
+    final now = _now();
+    _recent.removeWhere((_, r) => now.difference(r.at) > _reuseFor);
+    final known = _recent[url];
+    if (known != null) {
+      try {
+        return parseHtml(await known.body);
+      } catch (_) {
+        // A failed load is not kept; ask again below.
+      }
+    }
+    final body = _fetch(url);
+    _recent[url] = (at: now, body: body);
+    try {
+      return parseHtml(await body);
+    } catch (_) {
+      _recent.remove(url);
+      rethrow;
+    }
+  }
+
+  Future<String> _fetch(String url) async {
     final uri = Uri.parse(url);
     final browser = _browser;
     if (!_needsBrowser || browser == null) {
       try {
-        return html.parse(await _http.getText(_id, uri));
+        return await _http.getText(_id, uri);
       } on ChallengeRequired {
         if (browser == null) rethrow;
         _needsBrowser = true;
       }
     }
-    return html.parse(await browser.getPage(_id, uri));
+    return browser.getPage(_id, uri);
   }
 
   Future<Paged<SeriesSummary>> _list(

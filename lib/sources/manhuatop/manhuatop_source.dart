@@ -1,5 +1,6 @@
 import 'package:html/dom.dart';
-import 'package:html/parser.dart' as html;
+
+import '../../core/html_doc.dart';
 
 import '../../core/chapter_number.dart';
 import '../../data/net/source_http.dart';
@@ -212,7 +213,7 @@ class ManhuaTopSource implements Source {
   }
 
   Future<Document> _page(String url) async =>
-      html.parse(await _http.getText(id, Uri.parse(url)));
+      parseHtml(await _http.getText(id, Uri.parse(url)));
 
   // --- mapping -------------------------------------------------------------
 

@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 
 import '../../core/chapter_number.dart';
 import '../../sources/api/models.dart';
@@ -206,9 +207,16 @@ class ReadingRepo {
               _db.sourceEntries.sourceKey.equals(seriesKey) &
               _db.chapterReads.completed.equals(true),
         );
-    return query.watch().map(
-      (rows) => {for (final r in rows) r.readTable(_db.chapterReads).readKey},
-    );
+    return query
+        .watch()
+        .map(
+          (rows) => {
+            for (final r in rows) r.readTable(_db.chapterReads).readKey,
+          },
+          // Saving the place touches this table every second while reading; the
+          // set itself changes only when a chapter is finished.
+        )
+        .distinct(setEquals);
   }
 
   /// Where the user stopped in this title, on this listing or on any listing

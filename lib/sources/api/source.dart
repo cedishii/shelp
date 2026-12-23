@@ -6,6 +6,12 @@ abstract interface class NewestChapters {
   Future<List<ChapterInfo>> newestChapters(String seriesKey);
 }
 
+/// A source that can use details kept from an earlier visit, so it can reach
+/// a series' pages without asking its site to look the series up again.
+abstract interface class RemembersSeries {
+  void remember(SeriesDetails details);
+}
+
 /// One reading site. The rest of the app only ever talks to this interface.
 ///
 /// Implementations throw a [SourceException] subtype (see exceptions.dart) for

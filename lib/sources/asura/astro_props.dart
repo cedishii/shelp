@@ -2,13 +2,18 @@ import 'dart:convert';
 
 import 'package:html/parser.dart' as html;
 
+import '../../core/trace.dart';
+
 /// Reads the data a page built with the Astro framework embeds for its
 /// interactive components.
 ///
 /// Each `<astro-island>` element names its component and carries that
 /// component's data in a `props` attribute. Returns the decoded data of every
 /// island, grouped by component name, in page order.
-Map<String, List<Map<String, Object?>>> readAstroIslands(String page) {
+Map<String, List<Map<String, Object?>>> readAstroIslands(String page) =>
+    tracedSync('parse astro ${page.length ~/ 1024}KB', () => _read(page));
+
+Map<String, List<Map<String, Object?>>> _read(String page) {
   final result = <String, List<Map<String, Object?>>>{};
   final document = html.parse(page);
   for (final island in document.querySelectorAll('astro-island')) {

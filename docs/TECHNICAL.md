@@ -13,7 +13,7 @@ Status: **approved 2026-12-07.**
 - The screen stays on and system bars are hidden while reading. Tapping shows or hides the controls.
 - Each chapter is its own reader screen; moving to another chapter replaces it.
 - **Manga reads differently** (built 2026-12-09): manga and manhwa/manhua each have their own mode setting. Manga defaults to pages, and in pages mode it turns right to left.
-- **Planned earlier, not built yet:** a mode remembered per title, fetching the next chapter ahead of time, a size cap on the image cache, and zoom in scrolling mode.
+- **Planned earlier, not built yet:** a mode remembered per title and zoom in scrolling mode. (Fetching the next chapter ahead and a cache of its own for pages were built 2026-12-22; see Speed.)
 
 ## Shelves: manga apart from manhwa and manhua (built 2026-12-09)
 
@@ -34,7 +34,7 @@ Status: **approved 2026-12-07.**
 
 The user reported occasional lag. Changes made without a profiler on the phone, aimed at the likeliest causes:
 
-- **Requests to a site run one at a time** (`RequestLane`): per host for plain requests, one lane for all in-app browser pages, 900 ms apart. Work started inside `inBackground` (the check for new chapters) waits behind anything the user opens, gives up after 15 s instead of 30, and a background browser page that is loading is stopped (`SetAside`) when the user opens a page. A set-aside check is tried again next time, not held back for an hour.
+- *(Replaced 2026-12-22, see Speed.)* **Requests to a site run one at a time** (`RequestLane`): per host for plain requests, one lane for all in-app browser pages, 900 ms apart. Work started inside `inBackground` (the check for new chapters) waits behind anything the user opens, gives up after 15 s instead of 30, and a background browser page that is loading is stopped (`SetAside`) when the user opens a page. A set-aside check is tried again next time, not held back for an hour.
 - **Failures say why**: `SourceOffline.reason` tells no connection, address not found (offline or blocked by the network), too slow, connection cut, insecure connection (such as a Wi-Fi sign-in page) and server error apart, from Dart's socket errors and the browser's `net::ERR_` codes (`net_errors.dart`).
 - **Failed pages load again on return to the app** (`RetryOnResume`), for failures that may pass by themselves. A verification, a changed site or a missing page wait for the user.
 - **Discover shows last time's lists at once** and asks a site again only when its copy is old: one hour for Latest updates, 12 hours for the other lists. Each site fills in when it answers; none waits for another. Search works the same way. These requests run in the background lane, behind anything the user opens. Pull down to ask every site again.
@@ -48,6 +48,36 @@ The user reported occasional lag. Changes made without a profiler on the phone, 
 - **Reader pages wider than the screen are decoded at screen width.** Pages of unknown width are left alone, so a narrow page is never scaled up.
 - **The title page no longer rebuilds while you read.** It sits under the reader and watched the saved position, which changes every second; it now watches only which chapter you are on.
 - **Tabs fade in** (180 ms) instead of cutting over.
+
+## Speed (2026-12-22)
+
+The user found the app very slow. Measured first, then changed; numbers below are from a headless Android emulator against the real sites, fresh install.
+
+**How to measure.** Build with `--dart-define=SHELP_TRACE=true` and the app prints `SHELPT <ms> <what>` lines (`lib/core/trace.dart`): every request with its queue wait, time and size, every in-app browser page, parsing time, slow frames, and when each reader page appears. Off, it costs nothing. `integration_test/perf_test.dart` drives the main paths against the real sites (Discover, three titles, a chapter, scrolling, Next, then a simulated reopen and Continue):
+
+    flutter drive --profile --dart-define=SHELP_TRACE=true --driver=test_driver/integration_test.dart --target=integration_test/perf_test.dart -d <device>
+
+then `adb logcat -d | grep SHELPT`. It needs the network and takes about five minutes; it is not part of `flutter test`. Note that `flutter drive` installs the app fresh, and the reopen step inside it is slow for a reason a real restart does not have (the old database is still closing); time a real reopen with `adb shell am start -W` instead.
+
+**What was slow, and what changed:**
+
+| Path | Before | After | Cause and change |
+|---|---|---|---|
+| Asura title page, chapter list | 7.4 s | 2.0 s | Details ran three searches every time, because the site stopped sending other names (SOURCES.md). One is enough |
+| Asura chapter, page list | 1.9 s | 1.0 s | The reader asked for the chapter list before the pages, which on Asura meant loading a second chapter page first. Pages go first now; on Asura the list then comes with them |
+| Toonily title page | 6.2 s | 3.0 s | The series page was loaded twice (details, then chapters) and plain HTTP was tried and refused first |
+| Next chapter | 1–3 s | instant | Read ahead (below) |
+| Discover, first titles on a fresh install | 4.0 s | 2.5 s | Requests queue differently (below) |
+| Discover, reopening the app | | 0.3 s after the first frame | Saved lists, as before |
+| Mgeko in Discover | missing | 180 titles | The site changed its list page (SOURCES.md) |
+
+- **Requests the user waits for never wait for background work** (`RequestLane`). Per site, the user's requests run one after another and background work one after another, side by side; background work starts only while the user has nothing waiting. Starts are spaced 300 ms for the user, 900 ms for background work. Before, one queue per site ran everything in turn, so a title page could wait behind a Discover refresh.
+- **Two in-app browsers**: one for the user's pages, one for background work (SOURCES.md, browser session). The old one-at-a-time browser made every browser page of every site wait in one line, and had to stop background pages (`SetAside`) to let the user through; that no longer happens.
+- **Reading ahead.** When a chapter's page list arrives, its first four pages are downloaded one after another in reading order (in parallel they slowed page 1 down). At 40% of a chapter, the next chapter's page list and first four pages are fetched. A title page fetches the page list (not the pictures) of the chapter Continue points to. These run as the user's own requests, since the reader may wait on them. Chapter pages have their own cache (`pageCache`: 600 files, 14 days), apart from covers.
+- **Large pages are parsed off the screen's thread**: Asura's home page is 1 MB and took 190 ms to parse, about a dozen dropped frames, every time Discover refreshed it.
+- **Nothing rebuilds every second while reading.** Saving the place touches the progress tables every second. The Library, Bookmarks and Archive lists and the title page's read marks watched those tables and were rebuilt each time with the same content; their streams now pass on only real changes.
+- **Discover compares names once.** Leaving library titles out of Discover normalizes every listed name; the normalizer compiled its patterns on every call and is now remembered per name (about 40 ms for 400 names on a computer before, nearly nothing after the first time).
+- **Still slow, and why:** the first picture of a chapter. Asura pages are strips of about 1 MB (940 by 16,000 px); on the emulator the first one takes several seconds to arrive and about 0.8 s to decode. Reading ahead hides this from the second chapter on.
 
 ## Progress saving (built 2026-12-09)
 

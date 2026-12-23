@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 
 import '../../core/title_normalizer.dart';
 import '../../sources/api/models.dart';
@@ -352,19 +353,27 @@ class LibraryRepo {
           _db.libraryEntries.status.isNotNull() |
               _db.libraryEntries.bookmarked.equals(true),
         );
-    return query.watch().map((rows) {
-      final listings = <String>{};
-      final names = <String>{};
-      for (final row in rows) {
-        names.add(row.readTable(_db.titles).normalizedName);
-        final entry = row.readTableOrNull(_db.sourceEntries);
-        if (entry != null) listings.add('${entry.sourceId}/${entry.sourceKey}');
-        final alias = row.readTableOrNull(_db.titleAliases);
-        if (alias != null) names.add(alias.normalizedAlias);
-      }
-      names.remove('');
-      return KnownTitles(listings: listings, names: names);
-    });
+    return query
+        .watch()
+        .map((rows) {
+          final listings = <String>{};
+          final names = <String>{};
+          for (final row in rows) {
+            names.add(row.readTable(_db.titles).normalizedName);
+            final entry = row.readTableOrNull(_db.sourceEntries);
+            if (entry != null) {
+              listings.add('${entry.sourceId}/${entry.sourceKey}');
+            }
+            final alias = row.readTableOrNull(_db.titleAliases);
+            if (alias != null) names.add(alias.normalizedAlias);
+          }
+          names.remove('');
+          return KnownTitles(listings: listings, names: names);
+        })
+        .distinct(
+          (a, b) =>
+              setEquals(a.listings, b.listings) && setEquals(a.names, b.names),
+        );
   }
 
   /// Bookmarked titles, most recently active first.
@@ -395,35 +404,41 @@ class LibraryRepo {
           ..where(where)
           ..orderBy([OrderingTerm.asc(_db.sourceEntries.id)]);
 
-    return query.watch().map((rows) {
-      // One row per title: the listing it was last read on, or else its
-      // first one.
-      final byTitle = <int, SavedTitle>{};
-      final lastActive = <int, DateTime>{};
-      for (final row in rows) {
-        final title = row.readTable(_db.titles);
-        final entry = row.readTable(_db.sourceEntries);
-        final progress = row.readTableOrNull(_db.progress);
-        if (byTitle.containsKey(title.id) &&
-            progress?.sourceEntryId != entry.id) {
-          continue;
-        }
-        final library = row.readTable(_db.libraryEntries);
-        byTitle[title.id] = (
-          title: title,
-          entry: entry,
-          newChapter: library.newChapterAt != null,
-        );
-        final read = progress?.updatedAt;
-        lastActive[title.id] = [
-          library.addedAt,
-          ?library.statusChangedAt,
-          ?read,
-        ].reduce((a, b) => a.isAfter(b) ? a : b);
-      }
-      return byTitle.values.toList()..sort(
-        (a, b) => lastActive[b.title.id]!.compareTo(lastActive[a.title.id]!),
-      );
-    });
+    return query
+        .watch()
+        .map((rows) {
+          // One row per title: the listing it was last read on, or else its
+          // first one.
+          final byTitle = <int, SavedTitle>{};
+          final lastActive = <int, DateTime>{};
+          for (final row in rows) {
+            final title = row.readTable(_db.titles);
+            final entry = row.readTable(_db.sourceEntries);
+            final progress = row.readTableOrNull(_db.progress);
+            if (byTitle.containsKey(title.id) &&
+                progress?.sourceEntryId != entry.id) {
+              continue;
+            }
+            final library = row.readTable(_db.libraryEntries);
+            byTitle[title.id] = (
+              title: title,
+              entry: entry,
+              newChapter: library.newChapterAt != null,
+            );
+            final read = progress?.updatedAt;
+            lastActive[title.id] = [
+              library.addedAt,
+              ?library.statusChangedAt,
+              ?read,
+            ].reduce((a, b) => a.isAfter(b) ? a : b);
+          }
+          return byTitle.values.toList()..sort(
+            (a, b) =>
+                lastActive[b.title.id]!.compareTo(lastActive[a.title.id]!),
+          );
+          // The saved place changes every second while reading; the list only
+          // when its titles or their order do.
+        })
+        .distinct(listEquals);
   }
 }

@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import '../../core/trace.dart';
+
 /// Helpers for data a site embeds in its own pages for its scripts.
 ///
 /// Many sites render with a JavaScript framework and send the page's data
@@ -12,7 +14,12 @@ final _flightPush = RegExp(
 
 /// The data a Next.js page streams in `self.__next_f.push` calls, joined in
 /// order. Empty when the page has none.
-String nextFlightData(String html) {
+String nextFlightData(String html) => tracedSync(
+  'parse flight ${html.length ~/ 1024}KB',
+  () => _flightData(html),
+);
+
+String _flightData(String html) {
   final out = StringBuffer();
   for (final m in _flightPush.allMatches(html)) {
     try {

@@ -8,6 +8,8 @@ import 'package:go_router/go_router.dart';
 import 'package:scrollable_positioned_list/scrollable_positioned_list.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 
+import 'page_cache.dart';
+
 import '../../app/settings/settings_controller.dart';
 import '../../app/theme/tokens.dart';
 import '../../app/widgets/series_widgets.dart';
@@ -15,6 +17,7 @@ import '../../app/widgets/shelf_tabs.dart';
 import '../../core/chapter_number.dart';
 import '../../core/chapter_order.dart';
 import '../../core/comic_kind.dart';
+import '../../core/trace.dart';
 import '../../data/db/tables.dart';
 import '../../data/repos/library_repo.dart';
 import '../../data/repos/providers.dart';
@@ -79,6 +82,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
   int _pageCount = 0;
   bool _markedRead = false;
 
+  /// The first pages of this chapter, and then the next chapter, have been
+  /// asked for ahead of time.
+  bool _warmed = false;
+  bool _nextWarmed = false;
+
   /// Reaching the end of the newest chapter moved the title to Bookmarks.
   bool _movedToBookmarks = false;
 
@@ -136,6 +144,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       var chapters =
           await ref.read(savedChaptersProvider(_title).future) ?? const [];
       final kept = find(chapters);
+      if (kept != null && !kept.locked) {
+        // The pages first: they are what the user waits for. Asking for them
+        // before the chapter list also lets a source that reads both from
+        // one page (Asura) load that page once.
+        ref.read(chapterPagesProvider(_chapterRef).future).ignore();
+      }
       if (kept == null || kept.locked) {
         // Not in the copy, or still locked there: the site decides.
         chapters = await ref.read(chaptersProvider(_title).future);
@@ -186,19 +200,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     }
   }
 
-  /// The site's own list arrived while reading from the saved one.
-  void _listed(AsyncValue<List<ChapterInfo>> site) {
-    final chapters = site.value;
-    if (_chapter == null || site.isLoading || site.hasError) return;
-    if (chapters == null || !chapters.any((c) => c.key == widget.chapterKey)) {
-      return;
-    }
-    setState(() {
-      _chapters = chapters;
-      _around = neighboursOf(chapters, widget.chapterKey);
-    });
-  }
-
   // --- progress ------------------------------------------------------------
 
   /// Called by the page views whenever the position changes.
@@ -206,6 +207,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
     _page = page;
     _offset = offset;
     _unsaved = (page: page, offset: offset);
+    if (!_nextWarmed && _pageCount > 0 && page + 1 >= _pageCount * 0.4) {
+      _warmNext();
+    }
     _saveTimer ??= Timer(_saveEvery, _save);
     if (atEnd && !_markedRead) {
       _markedRead = true;
@@ -215,6 +219,29 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
       }
       _checkCaughtUp();
     }
+  }
+
+  /// How many pages are fetched before the reader reaches them: the start of
+  /// this chapter at once, the start of the next one while reading this.
+  static const _warmCount = 4;
+
+  /// Gets the next chapter ready while this one is read, so Next opens
+  /// without waiting: its page list, then its first pages.
+  void _warmNext() {
+    final next = _around.next;
+    if (next == null || next.locked) return;
+    _nextWarmed = true;
+    final at = (
+      sourceId: widget.sourceId,
+      seriesKey: widget.seriesKey,
+      chapterKey: next.key,
+    );
+    final container = ProviderScope.containerOf(context, listen: false);
+    warmChapter(container, at);
+    // Then its first pages, once the list is here.
+    container
+        .read(chapterPagesProvider(at).future)
+        .then((pages) => warmPages(pages.take(_warmCount)), onError: (_) {});
   }
 
   /// At the end of the newest chapter that can be read, the title leaves
@@ -316,9 +343,27 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(chaptersProvider(_title), (_, site) => _listed(site));
-    // A saved list can end too early, so the site answers (or fails) first.
-    final siteAnswered = !ref.watch(chaptersProvider(_title)).isLoading;
+    // The site's chapter list is asked for once the pages are here, so it
+    // never holds them up.
+    final pagesReady =
+        _chapter != null &&
+        !ref.watch(chapterPagesProvider(_chapterRef)).isLoading;
+    var siteAnswered = false;
+    if (pagesReady) {
+      final site = ref.watch(chaptersProvider(_title));
+      // A saved list can end too early, so the site answers (or fails) first.
+      siteAnswered = !site.isLoading;
+      final list = site.value;
+      // The site's own list replaces the saved one once it is here.
+      if (!site.isLoading &&
+          !site.hasError &&
+          list != null &&
+          !identical(list, _chapters) &&
+          list.any((c) => c.key == widget.chapterKey)) {
+        _chapters = list;
+        _around = neighboursOf(list, widget.chapterKey);
+      }
+    }
     final kind = shelfFor(ref, widget.sourceId, _details?.type);
     final mode = ref.watch(settingsProvider).readerModeFor(kind);
     final chapter = _chapter;
@@ -349,6 +394,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen>
         ),
         data: (list) {
           _pageCount = list.length;
+          if (!_warmed) {
+            _warmed = true;
+            warmPages(list.skip(_page).take(_warmCount));
+          }
           final end = _EndCard(
             chapter: chapter,
             next: _around.next,
@@ -801,6 +850,8 @@ class _PageView extends StatefulWidget {
 
 class _PageViewState extends State<_PageView> {
   int _attempt = 0;
+  final _asked = traceOn ? (Stopwatch()..start()) : null;
+  bool _traced = false;
 
   @override
   Widget build(BuildContext context) {
@@ -825,10 +876,27 @@ class _PageViewState extends State<_PageView> {
       key: ValueKey(_attempt),
       imageUrl: page.url,
       httpHeaders: page.headers,
+      cacheManager: pageCache,
       memCacheWidth: decodeWidth,
       width: double.infinity,
       fit: BoxFit.fitWidth,
       fadeInDuration: const Duration(milliseconds: 120),
+      imageBuilder: traceOn
+          ? (context, provider) {
+              if (!_traced) {
+                _traced = true;
+                trace(
+                  'page ${widget.number} shown ${_asked!.elapsedMilliseconds}ms '
+                  '${page.width}x${page.height}',
+                );
+              }
+              return Image(
+                image: provider,
+                width: double.infinity,
+                fit: BoxFit.fitWidth,
+              );
+            }
+          : null,
       placeholder: (_, _) => waiting(
         const Center(
           child: SizedBox(
@@ -850,7 +918,10 @@ class _PageViewState extends State<_PageView> {
               const SizedBox(height: Gap.s),
               OutlinedButton(
                 onPressed: () async {
-                  await CachedNetworkImage.evictFromCache(page.url);
+                  await CachedNetworkImage.evictFromCache(
+                    page.url,
+                    cacheManager: pageCache,
+                  );
                   if (mounted) setState(() => _attempt++);
                 },
                 child: const Text('Try again'),

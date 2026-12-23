@@ -190,11 +190,45 @@ void main() {
         expect((await source.details('ashen-crown')).name, 'Ashen Crown');
         expect(await source.chapters('ashen-crown'), hasLength(3));
 
-        // Plain HTTP was tried once, then left alone.
+        // Plain HTTP was tried once, then left alone; the series page was
+        // loaded once for both details and chapters.
         expect(http.requests, hasLength(1));
-        expect(browser.requests, hasLength(2));
+        expect(browser.requests, hasLength(1));
       },
     );
+
+    test(
+      'a site known to refuse plain HTTP goes to the browser at once',
+      () async {
+        final browser = FakeBrowser();
+        source = MadaraSource(
+          MadaraSite(
+            id: site.id,
+            name: site.name,
+            baseUrl: site.baseUrl,
+            seriesPath: site.seriesPath,
+            browserOnly: true,
+          ),
+          http,
+          browser: browser,
+        );
+        browser.pages['https://sample.test/serie/ashen-crown/'] = seriesPage;
+        expect((await source.details('ashen-crown')).name, 'Ashen Crown');
+        expect(http.requests, isEmpty);
+      },
+    );
+
+    test('a series page is read again after a while', () async {
+      var now = DateTime(2026, 12, 22, 10);
+      final browser = FakeBrowser();
+      source = MadaraSource(site, http, browser: browser, clock: () => now);
+      http.failure = const ChallengeRequired('sample', url: 'x');
+      browser.pages['https://sample.test/serie/ashen-crown/'] = seriesPage;
+      await source.details('ashen-crown');
+      now = now.add(const Duration(minutes: 5));
+      await source.chapters('ashen-crown');
+      expect(browser.requests, hasLength(2));
+    });
 
     test('without a browser the verification request is passed on', () async {
       http.failure = const ChallengeRequired('sample', url: 'x');

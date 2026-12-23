@@ -101,6 +101,8 @@ Decisions that follow from this:
 
 - **The series key is `slug`**, not the path. `public_url` ends in a suffix that was identical for every series on the day it was observed, so it is treated as changeable and only used to build the link.
 - **Details work in HTTP mode.** A browse record already has everything the title page needs, so `details()` answers from records seen in listings, and otherwise searches the browse page with the slug's words. No verification is needed to open a title page.
+- **Changed by December 2026: records no longer carry `alt_titles`.** A full record (browse, search) is now told from the home page's thin one by its `description`. Before this was noticed, every details lookup ran all three searches (about 5 s); one search that finds the series is now enough.
+- **Details kept on the phone are handed back to the source** (`RemembersSeries`), so after a restart a chapter page opens at the series' stored address without a search first.
 - **Alternative names, author, artist and type come with every listing**, which is what cross-source title matching needs.
 - **Locked chapters:** a chapter is locked when `is_premium` is true or `early_access_until` is in the future. Locked chapters are shown with a lock and never opened.
 - **Chapter pages carry everything about chapters** (studied 2026-12-08 from two chapter pages the user saved from a desktop browser; saved pages live in `samples/`, which is not committed). The page has one `ChapterReader` component whose props hold:
@@ -116,7 +118,8 @@ Decisions that follow from this:
 
 ### Browser session (built 2026-12-08)
 
-- `SourceBrowser.getPage` loads a page in an off-screen web view and returns its HTML. One page at a time, 900 ms apart, 30 s timeout.
+- `SourceBrowser.getPage` loads a page in an off-screen web view and returns its HTML. Since 2026-12-22 there are two web views: one for pages the user waits for and one for background work, each loading one page at a time, so a page the user opens never waits behind a background one. Loads from the same site are spaced 300 ms apart for the user's pages and 900 ms for background work. 30 s timeout (15 s in the background).
+- A page is read only after the new page has started loading; before that the web view still holds the page before, which was once read in its place.
 - If the loaded page is a verification page (recognised by its title or its challenge scripts), the browser waits up to 8 s, because some checks finish by themselves in any normal browser. If it is still there, it throws `ChallengeRequired` with the page address.
 - The title page then shows "Open verification". That opens the same address in a visible web view; the user completes the check; the screen closes when the real page appears (or on Done) and the chapter list is asked for again. Both web views share cookies.
 - Nothing solves, skips or imitates a check. Without a browser (the command-line check) chapter requests throw `ChallengeRequired` without a request.
@@ -129,9 +132,9 @@ Not yet confirmed on a phone: that the off-screen web view loads chapter pages, 
 
 | Page | Address | What is read |
 |---|---|---|
-| Latest | `/jumbo/manga/` (`?results=N` for page N) | `ul.novel-list.chapters li.novel-item`: link, name, cover (`data-src`), newest chapter |
-| Popular | `/jumbo/manga/?hot=true` | same list |
-| Trending | `/jumbo/manga/` | the "most viewed" strip (`.swiper-slide`) |
+| Latest | `/jumbo/manga/` | since December 2026 the page is filled by its script from JSON in `<script id="updates-data">`: `books` (about 180 latest updates: `slug`, `title`, `kind`, `cover`, `ch`), `hot` (ids of books), `new` |
+| Popular | `/jumbo/manga/` | `hot` from the same JSON; the page is read once for both lists |
+| Trending | `/jumbo/manga/trending/` | JSON the page's script fetches: the most viewed `books` of the last half hour |
 | Search | `/search/?search=<words>` | `li.novel-item`: link, name, cover, author, newest chapter |
 | Series | `/manga/<slug>/` | name, other names, author, cover, status, genres, summary |
 | Chapters | `/manga/<slug>/all-chapters/` | `ul.chapter-list li a`: reader link, label, date |
@@ -146,7 +149,9 @@ Decisions:
 - The **summary** has a stock sentence in front of it; everything up to "The Summary is" is cut.
 - **Dates** are written like `Dec. 6, 2026, 7:55 a.m.`, without a time zone, and are kept as written.
 - No chapters are locked on this site. Page sizes are not stated.
-- Live check: `dart run tool/mgeko_check.dart`.
+- Each list is one long page; there is no second page.
+- Found 2026-12-22: the old list markup (`ul.novel-list.chapters`, the `.swiper-slide` strip) is gone, which had left Mgeko out of Discover. Search, series, chapters and reader pages were unchanged.
+- Live check: `dart run tool/source_check.dart mgeko`.
 
 ## Madara template engine and Toonily (built 2026-12-09)
 
@@ -161,7 +166,8 @@ Decisions:
 
 - Chapters marked `premium-block` are locked. Dates are read as "Mar 6, 26" or "March 6, 2026"; relative dates are left empty.
 - Sites that load the chapter list with a separate request are reported as not covered yet.
-- **HTTP first, browser when asked.** If plain HTTP gets a verification page, the engine switches to the browser session for that site and stays there.
+- **HTTP first, browser when asked.** If plain HTTP gets a verification page, the engine switches to the browser session for that site and stays there. A site known to refuse plain HTTP is marked `browserOnly` (Toonily) and goes to the browser at once, instead of being refused on every app start.
+- **A page read in the last two minutes is reused**: details and the chapter list come from the same series page, which is loaded once for both.
 
 **Toonily** (`toonily.com`): listing folder `webtoons`, series folder `serie`. Its `robots.txt` disallows the search pages, so search is off for it. The app's plain connection is given a verification page, so in practice Toonily is read through the browser session. Parsing was checked against copies of its pages (18 titles per listing, 145 chapters, 10 pages); it has **not** been run on a phone.
 

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../../sources/api/exceptions.dart';
+import '../../core/trace.dart';
 import 'net_errors.dart';
 import 'request_lane.dart';
 import 'source_browser.dart';
@@ -32,19 +33,26 @@ String decodeScriptString(Object? raw) {
   return raw;
 }
 
-/// Reads pages with an off-screen web view. It shares cookies with the
+/// Reads pages with off-screen web views. They share cookies with the
 /// verification screen, so a check the user completed there counts here.
+///
+/// Pages the user waits for have a web view of their own, so they never wait
+/// for background work, which has another. Each loads one page at a time.
 class WebViewSourceBrowser implements SourceBrowser {
   WebViewSourceBrowser({
     required this.notes,
     this.minInterval = const Duration(milliseconds: 900),
+    this.userInterval = const Duration(milliseconds: 300),
     this.timeout = const Duration(seconds: 30),
     this.backgroundTimeout = const Duration(seconds: 15),
     this.challengeGrace = const Duration(seconds: 8),
   });
 
-  /// Shortest gap between two page loads.
+  /// Shortest gap before a background page load from a site.
   final Duration minInterval;
+
+  /// The same for a page the user waits for.
+  final Duration userInterval;
   final Duration timeout;
 
   /// The same for background pages, which a page the user opens may wait
@@ -55,13 +63,24 @@ class WebViewSourceBrowser implements SourceBrowser {
   /// checks finish by themselves in a normal browser within a few seconds.
   final Duration challengeGrace;
 
-  WebViewController? _view;
+  WebViewController? _userView;
+  WebViewController? _backgroundView;
 
-  /// One page at a time, spaced out, the user's pages first.
-  late final _lane = RequestLane(minInterval: minInterval);
+  /// One page of the user's and one of background work at a time, the
+  /// user's first. Spacing is per site, in [_spaced].
+  late final _lane = RequestLane(minInterval: Duration.zero, name: 'browser');
 
-  /// Stops the background page loading now, if one is.
-  void Function()? _setAside;
+  /// When each site was last asked for a page.
+  final Map<String, DateTime> _lastStart = {};
+
+  Future<void> _spaced(String host, Duration gap) async {
+    final last = _lastStart[host];
+    if (last != null) {
+      final wait = gap - DateTime.now().difference(last);
+      if (wait > Duration.zero) await Future<void>.delayed(wait);
+    }
+    _lastStart[host] = DateTime.now();
+  }
 
   /// Sites whose verification waits for the user.
   final VerificationNotes notes;
@@ -69,14 +88,17 @@ class WebViewSourceBrowser implements SourceBrowser {
   @override
   Future<String> getPage(String sourceId, Uri url, {String? waitFor}) {
     final background = isBackgroundRequest;
-    // A page the user waits for does not wait for background work.
-    if (!background) _setAside?.call();
     return _lane.run(() async {
       if (background && notes.isAsking(url.host)) {
         throw ChallengeRequired(sourceId, url: url.toString());
       }
+      await _spaced(url.host, background ? minInterval : userInterval);
       try {
-        final page = await _load(sourceId, url, waitFor, background);
+        final page = await traced(
+          'browser ${background ? 'bg ' : ''}$url',
+          () => _load(sourceId, url, waitFor, background),
+        );
+        trace('browser html ${page.length ~/ 1024}KB');
         notes.passed(url.host);
         return page;
       } on ChallengeRequired {
@@ -95,18 +117,21 @@ class WebViewSourceBrowser implements SourceBrowser {
     String? waitFor,
     bool background,
   ) async {
-    final view = _view ??= WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted);
+    WebViewController make() =>
+        WebViewController()..setJavaScriptMode(JavaScriptMode.unrestricted);
+    final view = background ? _backgroundView ??= make() : _userView ??= make();
     final done = Completer<String>();
     Timer? grace;
     Timer? looking;
     var busy = false;
 
+    // Until the new page has started loading, the view still holds the one
+    // before, which must not be read in its place.
+    var started = false;
+
     void fail(SourceException e) {
       if (!done.isCompleted) done.completeError(e);
     }
-
-    if (background) _setAside = () => fail(SetAside(sourceId));
 
     Future<bool> holds(String condition) async {
       final answer = await view.runJavaScriptReturningResult(condition);
@@ -117,7 +142,7 @@ class WebViewSourceBrowser implements SourceBrowser {
     // loading would mean waiting, and paying, for every picture and advert
     // on it.
     Future<void> look() async {
-      if (busy || done.isCompleted) return;
+      if (busy || done.isCompleted || !started) return;
       busy = true;
       try {
         final arrived = await holds(
@@ -161,6 +186,9 @@ class WebViewSourceBrowser implements SourceBrowser {
 
     await view.setNavigationDelegate(
       NavigationDelegate(
+        onPageStarted: (address) {
+          if (address.startsWith('http')) started = true;
+        },
         onPageFinished: (_) => look(),
         onHttpError: (error) {
           final asked = error.request?.uri;
@@ -214,7 +242,6 @@ class WebViewSourceBrowser implements SourceBrowser {
         ),
       );
     } finally {
-      if (background) _setAside = null;
       looking?.cancel();
       grace?.cancel();
       // Leave the page so nothing keeps running in the background.

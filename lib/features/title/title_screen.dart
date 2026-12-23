@@ -193,6 +193,14 @@ class _Body extends ConsumerWidget {
         ? neighboursOf(all, current.key).next
         : null;
     final resume = after != null && !after.locked ? after : current;
+    if (resume != null && !resume.locked) {
+      // Continue is the likely next tap: have its page list ready.
+      warmChapter(ProviderScope.containerOf(context, listen: false), (
+        sourceId: title.sourceId,
+        seriesKey: title.key,
+        chapterKey: resume.key,
+      ));
+    }
 
     // The library answers within a frame or two. Waiting for it keeps the
     // button from saying "Start reading" first and "Continue" after.

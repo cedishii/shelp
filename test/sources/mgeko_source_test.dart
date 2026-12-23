@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shelp/sources/api/exceptions.dart';
 import 'package:shelp/sources/api/models.dart';
@@ -8,33 +10,25 @@ import 'asura_source_test.dart' show FakeHttp;
 // The pages below are written here with invented series, in the shape of the
 // site's markup.
 
-String updateItem(String slug, String name, String chapter) =>
-    '''
-<li class="novel-item"><a href="/manga/$slug/" title="$name" class="list-body">
-  <figure class="novel-cover"><img class="lazy"
-    src="https://img.test/default-placeholder.png"
-    data-src="https://img.test/covers/$slug.webp" alt="$name" /></figure>
-  <h4 class="novel-title text1row"> $name </h4>
-  <h5 class="chapter-title text1row"> Chapter $chapter </h5>
-</a></li>''';
+Map<String, Object?> book(int id, String slug, String title, String? ch) => {
+  'id': id,
+  'title': title,
+  'slug': slug,
+  'kind': 'Manhwa',
+  'cover': 'https://img.test/covers/$slug.webp',
+  'ch': ?ch,
+  'reader': '$slug-chapter-$ch-eng-li',
+};
 
+/// The updates page: its whole catalog is data for its own script.
 String updatesPage(
-  List<String> items, {
-  int? next,
-  List<String> strip = const [],
+  List<Map<String, Object?>> books, {
+  List<int> hot = const [],
 }) =>
     '''
-<html><body>
-<div class="swiper-wrapper">${strip.join()}</div>
-${next == null ? '' : '<a href="/jumbo/manga/?results=$next&filter=All">next</a>'}
-<ul class="novel-list grid col col2 chapters">${items.join()}</ul>
+<html><body><div class="shelf"></div>
+<script id="updates-data" type="application/json">${jsonEncode({'books': books, 'hot': hot, 'new': [], 'signed': false, 'saved': [], 'picks': []})}</script>
 </body></html>''';
-
-String stripItem(String slug, String name) =>
-    '''
-<div class="swiper-slide novel-item"><a title="$name" href="/manga/$slug/">
-  <figure class="novel-cover"><img class="lazy" src="x-placeholder.png"
-    data-src="https://img.test/covers/$slug.webp"></figure></a></div>''';
 
 void main() {
   late FakeHttp http;
@@ -45,46 +39,62 @@ void main() {
     source = MgekoSource(http);
   });
 
-  test('latest reads the updates list and reports more pages', () async {
-    http.pages['https://www.mgeko.cc/jumbo/manga/'] = updatesPage(
-      [
-        updateItem('ashen-crown', 'Ashen Crown', '85-eng-li'),
-        updateItem('x1y2-glasswing', 'Glasswing', '12-5-eng-li'),
-      ],
-      next: 2,
-      strip: [stripItem('hollow-summit', 'Hollow Summit')],
-    );
+  test('latest reads the catalog on the updates page', () async {
+    http.pages['https://www.mgeko.cc/jumbo/manga/'] = updatesPage([
+      book(1, 'ashen-crown', 'Ashen Crown', '85'),
+      book(2, 'x1y2-glasswing', 'Glasswing', '12.5'),
+      book(3, 'no-chapter', 'No Chapter', null),
+    ]);
 
     final result = await source.browse(
       const BrowseRequest(section: CatalogSection.latest),
     );
 
-    expect(result.hasMore, isTrue);
-    // The most-viewed strip is not part of the list.
-    expect(result.items.map((s) => s.name), ['Ashen Crown', 'Glasswing']);
+    expect(result.hasMore, isFalse);
+    expect(result.items.map((s) => s.name), [
+      'Ashen Crown',
+      'Glasswing',
+      'No Chapter',
+    ]);
     final first = result.items.first;
     expect(first.key, 'ashen-crown');
     expect(first.url, 'https://www.mgeko.cc/manga/ashen-crown/');
     expect(first.coverUrl, 'https://img.test/covers/ashen-crown.webp');
+    expect(first.type, 'manhwa');
     expect(first.latestChapterNumber, 85);
     expect(result.items[1].latestChapterNumber, 12.5);
+    expect(result.items[2].latestChapterNumber, isNull);
   });
 
-  test('later pages and the popular list use the right address', () async {
-    http.pages['https://www.mgeko.cc/jumbo/manga/?hot=true&results=3'] =
-        updatesPage([updateItem('second-tide', 'Second Tide', '3-eng-li')]);
+  test('popular is the hot list, from the same page read once', () async {
+    http.pages['https://www.mgeko.cc/jumbo/manga/'] = updatesPage(
+      [
+        book(1, 'ashen-crown', 'Ashen Crown', '85'),
+        book(2, 'second-tide', 'Second Tide', '3'),
+      ],
+      hot: [2, 99],
+    );
+    await source.browse(const BrowseRequest(section: CatalogSection.latest));
     final result = await source.browse(
-      const BrowseRequest(section: CatalogSection.popular, page: 3),
+      const BrowseRequest(section: CatalogSection.popular),
     );
     expect(result.items.single.name, 'Second Tide');
-    expect(result.hasMore, isFalse);
+    expect(http.requests, hasLength(1));
   });
 
-  test('trending is the most-viewed strip', () async {
-    http.pages['https://www.mgeko.cc/jumbo/manga/'] = updatesPage(
-      [updateItem('ashen-crown', 'Ashen Crown', '85-eng-li')],
-      strip: [stripItem('hollow-summit', 'Hollow Summit')],
+  test('there is no second page', () async {
+    final result = await source.browse(
+      const BrowseRequest(section: CatalogSection.latest, page: 2),
     );
+    expect(result.items, isEmpty);
+    expect(http.requests, isEmpty);
+  });
+
+  test('trending is the most-viewed feed', () async {
+    http.pages['https://www.mgeko.cc/jumbo/manga/trending/'] = jsonEncode({
+      'minutes': 30,
+      'books': [book(7, 'hollow-summit', 'Hollow Summit', '40')],
+    });
     final result = await source.browse(
       const BrowseRequest(section: CatalogSection.trending),
     );
@@ -95,7 +105,7 @@ void main() {
     );
   });
 
-  test('a page without the list means the source changed', () async {
+  test('a page without the catalog means the source changed', () async {
     http.pages['https://www.mgeko.cc/jumbo/manga/'] = '<html></html>';
     expect(
       () => source.browse(const BrowseRequest(section: CatalogSection.latest)),

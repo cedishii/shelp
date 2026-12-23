@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:html/dom.dart';
 import 'package:html/parser.dart' as html;
+
+import '../../core/html_doc.dart';
 
 import '../../data/net/source_http.dart';
 import '../api/exceptions.dart';
@@ -32,19 +36,24 @@ class MgekoSource implements Source {
 
   @override
   Future<Paged<SeriesSummary>> browse(BrowseRequest request) async {
+    // Each list is one long page; there is no second.
+    if (request.page > 1) return const Paged(items: [], hasMore: false);
     switch (request.section) {
       case CatalogSection.latest:
-        return _updates({}, request.page);
+        return Paged(items: (await _catalog()).latest, hasMore: false);
       case CatalogSection.popular:
-        return _updates({'hot': 'true'}, request.page);
+        return Paged(items: (await _catalog()).hot, hasMore: false);
       case CatalogSection.trending:
-        // The "most viewed" strip at the top of the updates page.
-        final page = await _page('$_base/jumbo/manga/');
-        final items = _summaries(page.querySelectorAll('.swiper-slide'));
-        if (items.isEmpty) {
-          throw SourceChanged(id, 'No most-viewed strip on the updates page');
+        // The most viewed of the last half hour, from the feed the updates
+        // page's own script reads.
+        final json = _json(
+          await _http.getText(id, Uri.parse('$_base/jumbo/manga/trending/')),
+        );
+        final books = json is Map ? json['books'] : null;
+        if (books is! List) {
+          throw SourceChanged(id, 'No trending list in the trending feed');
         }
-        return Paged(items: items, hasMore: false);
+        return Paged(items: _books(books), hasMore: false);
       case CatalogSection.recentlyAdded:
         throw SourceChanged(id, 'Recently added is not offered by this source');
     }
@@ -155,24 +164,104 @@ class MgekoSource implements Source {
 
   // --- pages ---------------------------------------------------------------
 
-  Future<Paged<SeriesSummary>> _updates(
-    Map<String, String> query,
-    int page,
-  ) async {
-    final params = {...query, if (page > 1) 'results': '$page'};
-    final base = Uri.parse('$_base/jumbo/manga/');
-    final url = params.isEmpty ? base : base.replace(queryParameters: params);
-    final doc = await _page(url.toString());
-    final list = doc.querySelector('ul.novel-list.chapters');
-    if (list == null) throw SourceChanged(id, 'No list on the updates page');
-    return Paged(
-      items: _summaries(list.querySelectorAll('li.novel-item')),
-      hasMore: doc.outerHtml.contains('results=${page + 1}'),
+  /// The updates page, read once for both of its lists.
+  ({
+    DateTime at,
+    Future<({List<SeriesSummary> latest, List<SeriesSummary> hot})> lists,
+  })?
+  _recent;
+
+  /// The updates page carries its whole catalog as data for its script
+  /// (since December 2026): the latest updates, and the hot list as ids of
+  /// those. Latest and popular are both read from it, so it is asked for
+  /// once when both are wanted.
+  Future<({List<SeriesSummary> latest, List<SeriesSummary> hot})> _catalog() {
+    final recent = _recent;
+    final now = DateTime.now();
+    if (recent != null && now.difference(recent.at) < _reuseFor) {
+      return recent.lists;
+    }
+    final lists = _readCatalog();
+    _recent = (at: now, lists: lists);
+    // A failed read is not kept: the next one asks again.
+    lists.then<void>(
+      (_) {},
+      onError: (Object _) {
+        if (identical(_recent?.lists, lists)) _recent = null;
+      },
+    );
+    return lists;
+  }
+
+  static const _reuseFor = Duration(minutes: 2);
+
+  static final _updatesData = RegExp(
+    r'<script[^>]*id="updates-data"[^>]*>([\s\S]*?)</script>',
+  );
+
+  Future<({List<SeriesSummary> latest, List<SeriesSummary> hot})>
+  _readCatalog() async {
+    final page = await _http.getText(id, Uri.parse('$_base/jumbo/manga/'));
+    final data = _json(_updatesData.firstMatch(page)?.group(1));
+    final books = data is Map ? data['books'] : null;
+    if (books is! List) {
+      throw SourceChanged(id, 'No list on the updates page');
+    }
+    final byId = {
+      for (final b in books)
+        if (b is Map && b['id'] != null) b['id']: b,
+    };
+    final hot = (data as Map)['hot'];
+    return (
+      latest: _books(books),
+      hot: _books([
+        if (hot is List)
+          for (final h in hot) ?byId[h],
+      ]),
     );
   }
 
+  static Object? _json(String? text) {
+    if (text == null) return null;
+    try {
+      return jsonDecode(text);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  /// Series from the site's own data, as the updates page and the trending
+  /// feed write them.
+  List<SeriesSummary> _books(List<Object?> books) {
+    final out = <SeriesSummary>[];
+    final seen = <String>{};
+    for (final b in books) {
+      if (b is! Map) continue;
+      final key = _clean(b['slug']?.toString());
+      final name = _clean(b['title']?.toString());
+      if (key == null || name == null || !seen.add(key)) continue;
+      final chapter = _clean(b['ch']?.toString());
+      final cover = _clean(b['cover']?.toString());
+      out.add(
+        SeriesSummary(
+          key: key,
+          name: name,
+          url: _seriesUrl(key),
+          coverUrl: cover == null
+              ? null
+              : Uri.parse(_base).resolve(cover).toString(),
+          type: _clean(b['kind']?.toString())?.toLowerCase(),
+          latestChapterNumber: chapter == null
+              ? null
+              : double.tryParse(chapter),
+        ),
+      );
+    }
+    return out;
+  }
+
   Future<Document> _page(String url) async =>
-      html.parse(await _http.getText(id, Uri.parse(url)));
+      parseHtml(await _http.getText(id, Uri.parse(url)));
 
   List<SeriesSummary> _summaries(List<Element> items) {
     final out = <SeriesSummary>[];

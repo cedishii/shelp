@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../../core/trace.dart';
 import 'net_errors.dart';
 import 'request_lane.dart';
 
@@ -70,6 +71,7 @@ class DioSourceHttp implements SourceHttp {
   DioSourceHttp({
     Dio? dio,
     this.minInterval = const Duration(milliseconds: 900),
+    this.userInterval = const Duration(milliseconds: 300),
   }) : _dio =
            dio ??
            Dio(
@@ -84,8 +86,11 @@ class DioSourceHttp implements SourceHttp {
 
   final Dio _dio;
 
-  /// Shortest gap between two requests to the same host.
+  /// Shortest gap before a background request to a host.
   final Duration minInterval;
+
+  /// The same for a request the user waits for.
+  final Duration userInterval;
 
   /// How long a background request may wait for an answer. Shorter than
   /// the usual limit, since a page the user opens may wait behind it.
@@ -98,7 +103,11 @@ class DioSourceHttp implements SourceHttp {
     final background = isBackgroundRequest;
     final lane = _lanes.putIfAbsent(
       url.host,
-      () => RequestLane(minInterval: minInterval),
+      () => RequestLane(
+        minInterval: minInterval,
+        userInterval: userInterval,
+        name: url.host,
+      ),
     );
     return lane.run(
       () => _get(sourceId, url, background),
@@ -108,6 +117,7 @@ class DioSourceHttp implements SourceHttp {
 
   Future<String> _get(String sourceId, Uri url, bool background) async {
     final Response<String> response;
+    final watch = Stopwatch()..start();
     try {
       response = await _dio.getUri<String>(
         url,
@@ -117,6 +127,10 @@ class DioSourceHttp implements SourceHttp {
       throw offlineFromDio(sourceId, e);
     }
     final body = response.data ?? '';
+    trace(
+      'http ${response.statusCode} ${watch.elapsedMilliseconds}ms '
+      '${body.length ~/ 1024}KB $url',
+    );
     final failure = failureFor(
       sourceId,
       url,

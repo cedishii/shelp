@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/trace.dart';
 import '../../features/sources/source_picker.dart';
 import '../../sources/api/exceptions.dart';
 import '../../sources/api/models.dart';
 import '../../sources/api/registry.dart';
+import '../../sources/api/source.dart';
 import '../db/database.dart';
 import '../db/tables.dart';
 import 'catalog_repo.dart';
@@ -93,12 +95,18 @@ AsyncValue<SectionResult> _merge(
     }
   }
 
+  if (traceOn && items.isNotEmpty && !_firstItemsTraced) {
+    _firstItemsTraced = true;
+    trace('discover first items');
+  }
   if (items.isEmpty && loading) return const AsyncLoading();
   if (items.isEmpty && failures.isNotEmpty) {
     return AsyncError(failures.first, StackTrace.empty);
   }
   return AsyncData(SectionResult(items, failures, loading: loading));
 }
+
+bool _firstItemsTraced = false;
 
 /// One section of one source.
 typedef SectionRef = ({String sourceId, CatalogSection section});
@@ -161,11 +169,19 @@ final savedListingsProvider = Provider<SavedListings>(
 );
 
 /// The details kept from an earlier visit; null when there are none.
-final savedDetailsProvider = FutureProvider.family<SeriesDetails?, TitleRef>(
-  (ref, title) =>
-      ref.watch(savedListingsProvider).details(title.sourceId, title.key),
-  retry: _noRetry,
-);
+final savedDetailsProvider = FutureProvider.family<SeriesDetails?, TitleRef>((
+  ref,
+  title,
+) async {
+  final saved = await ref
+      .watch(savedListingsProvider)
+      .details(title.sourceId, title.key);
+  final source = ref.read(sourceRegistryProvider).byId(title.sourceId);
+  if (saved != null && source is RemembersSeries) {
+    (source as RemembersSeries).remember(saved);
+  }
+  return saved;
+}, retry: _noRetry);
 
 /// The chapter list kept from an earlier visit; null when there is none.
 final savedChaptersProvider =
@@ -194,7 +210,10 @@ final titleDetailsProvider = FutureProvider.family<SeriesDetails, TitleRef>((
     within: SavedListings.detailsFresh,
   );
   if (recent != null) return recent;
-  final details = await source.details(title.key);
+  final details = await traced(
+    'details ${title.sourceId}/${title.key}',
+    () => source.details(title.key),
+  );
   await listings.saveDetails(title.sourceId, title.key, details);
   if (ref.mounted) ref.invalidate(savedDetailsProvider(title));
   return details;
@@ -219,7 +238,10 @@ final chaptersProvider = FutureProvider.family<List<ChapterInfo>, TitleRef>((
   );
   if (recent != null) return recent;
   await ref.read(titleDetailsProvider(title).future);
-  final chapters = await source.chapters(title.key);
+  final chapters = await traced(
+    'chapters ${title.sourceId}/${title.key}',
+    () => source.chapters(title.key),
+  );
   await listings.saveChapters(title.sourceId, title.key, chapters);
   if (ref.mounted) ref.invalidate(savedChaptersProvider(title));
   return chapters;
@@ -299,10 +321,37 @@ final chapterPagesProvider = FutureProvider.family<List<PageImage>, ChapterRef>(
     if (source == null) {
       throw SourceNotFound(chapter.sourceId, 'Unknown source');
     }
-    return source.pages(chapter.seriesKey, chapter.chapterKey);
+    return traced(
+      'pages ${chapter.sourceId}/${chapter.seriesKey}/${chapter.chapterKey}',
+      () => source.pages(chapter.seriesKey, chapter.chapterKey),
+    );
   },
   retry: _noRetry,
 );
+
+/// Chapters whose page lists were asked for ahead of time in this session.
+final Set<ChapterRef> _warmed = {};
+
+/// Asks for a chapter's page list before the user opens it, so opening it
+/// does not wait for the site. Only the list: no pictures are downloaded
+/// until the chapter is open. Done once per chapter; a failed try is
+/// forgotten, so opening the chapter asks again.
+///
+/// Not background work: the user is likely to open this chapter next, and
+/// the reader then waits on this very request, which must not sit behind
+/// refreshes of lists.
+void warmChapter(ProviderContainer container, ChapterRef chapter) {
+  if (!_warmed.add(chapter)) return;
+  container
+      .read(chapterPagesProvider(chapter).future)
+      .then<void>(
+        (_) {},
+        onError: (Object _) {
+          _warmed.remove(chapter);
+          container.invalidate(chapterPagesProvider(chapter));
+        },
+      );
+}
 
 /// Where the user stopped in a title; null when it has not been started.
 final readingPositionProvider =
